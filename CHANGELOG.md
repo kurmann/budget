@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.1.1-beta] - 2026-12-03
+
+### Geändert
+
+- Keine Knöpfe mehr in den Tabellenzeilen: Ein Klick oder Tipp auf die Zeile (Enter oder Leertaste) öffnet die
+  Detailansicht mit Ändern, Löschen, Verschieben und «bezahlt». Das gilt auch für den Kopf einer Gruppe und eines Topfs.
+- `Producer` in `bag-info.txt` nennt die Version der App.
+
+### Hinzugefügt
+
+- Die Version steht im Kopf neben dem Titel; sie kommt aus einer Quelle (`js/core/version.js`).
+- Lizenz MIT.
+
 ## [0.1.0] - 2026-12-03
 
 ### Hinzugefügt
@@ -27,4 +40,5 @@ die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Werkzeuge für Node: Kassette aus JSON erzeugen (`tools/make-cassette.mjs`), Kassette prüfen
   (`tools/check-cassette.mjs`).
 
+[0.1.1-beta]: https://github.com/kurmann/budget/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kurmann/budget/releases/tag/v0.1.0

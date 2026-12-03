@@ -202,3 +202,14 @@ test('Kanonische Form: Gruppen bleiben beisammen, Journal nach Topf und Datum', 
   assert.equal('origin' in result.journal[8], false, 'leere Herkunft wird nicht geschrieben');
   assert.deepEqual(Object.keys(result.items[0]), ['id', 'group', 'name', 'amount', 'rhythm', 'note']);
 });
+
+test('Version: eine Quelle, index.html und package.json tragen denselben Wert', async () => {
+  const { VERSION } = await import('../js/core/version.js');
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.deepEqual([...html.matchAll(/\?v=([^"]+)"/g)].map((match) => match[1]), [VERSION, VERSION]);
+  assert.equal(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version, VERSION);
+  const { doc, attachments } = await buildExample(sha256Hex);
+  const entries = await readZip(await writeCassette(doc, attachments));
+  assert.match(decoder.decode(entries.find((entry) => entry.name === 'budget/bag-info.txt').data), new RegExp(`^Producer: Budget \\(Web-App\\) ${VERSION}$`, 'm'));
+});

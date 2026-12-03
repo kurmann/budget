@@ -46,13 +46,17 @@ button.primary { font-weight: 700; border-width: 2px; }
 button.danger { color: var(--red); border-color: var(--red); }
 button.danger:hover { background: var(--red); color: var(--sheet); }
 button.small { min-height: 2rem; padding: 0.15rem 0.5rem; }
-button.icon { min-height: 2rem; min-width: 2rem; padding: 0.1rem 0.35rem; }
 button.link { border: 0; background: none; padding: 0; min-height: 0; text-decoration: underline; text-align: left; }
 button.link:hover { background: none; color: var(--red); }
 :focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .narrow, .col-narrow { display: none; }
-tr[data-action] { cursor: pointer; }
-tr[data-action]:hover td { background: color-mix(in srgb, var(--line) 25%, transparent); }
+/* Rows carry no buttons: a click on a row (or Enter, Space) opens its detail view, where it is changed, moved or deleted. */
+tr[data-action], section[data-action] { cursor: pointer; }
+tr[data-action]:hover td, tr[data-action]:focus-visible td { background: color-mix(in srgb, var(--line) 40%, transparent); }
+tr[data-action]:hover td:first-child, tr[data-action]:focus-visible td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+tr[data-action]:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+section[data-action]:hover, section[data-action]:focus-visible { box-shadow: inset 3px 0 0 var(--ink); }
+.app-version { color: var(--muted); font-size: 0.8em; }
 .dialog-extras { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -109,7 +113,6 @@ th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px dotted va
 th { font-size: 0.82em; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; border-bottom: 1px solid var(--ink); }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td.nowrap { white-space: nowrap; }
-td.actions, th.actions { text-align: right; white-space: nowrap; width: 1%; }
 td.what { min-width: 11rem; overflow-wrap: anywhere; }
 td small { display: block; color: var(--muted); }
 td.bx { white-space: pre; width: 1%; }
@@ -186,8 +189,6 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   .bar { position: static; }
   .report { padding: 14px 12px; font-size: 11px; }
   .week { display: none; }
-  /* On a phone the rows carry no buttons: a tap on a row opens its form, which also moves it. */
-  td.actions, th.actions { display: none; }
   .wide { display: none; }
   .narrow { display: inline; }
   .col-wide { display: none; }
@@ -203,7 +204,7 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { background: #fff; }
   body { font-size: 11px; }
-  .no-print, dialog, .actions { display: none !important; }
+  .no-print, dialog { display: none !important; }
   main { padding: 0; max-width: none; }
   section.block { padding: 0; margin-bottom: 16px; }
   .table-wrap { overflow: visible; }

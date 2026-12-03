@@ -11,8 +11,8 @@ import {
   DEPOSIT_AREA, forecastRows, formatDate, journalFromPlan, journalRows, monthLabel, potBalance, suggestDeposits, yearOverview,
 } from './core/pots.js';
 import { esc, goalText, reportHtml } from './core/report.js';
+import { VERSION } from './core/version.js';
 
-const VERSION = '0.1.0';
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budgetkassette': [EXTENSION] } }];
 const INLINE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
 
@@ -369,12 +369,6 @@ const lead = (label, value) => {
   const isAmount = typeof value === 'number';
   return `<div class="lead"><span>${esc(label)}</span><i></i><b${isAmount && value < 0 ? ' class="neg"' : ''}>${isAmount ? formatAmount(value) : esc(value)}</b></div>`;
 };
-const iconButton = (action, data, label, glyph) =>
-  `<button type="button" class="icon" data-action="${action}" ${Object.entries(data).map(([key, value]) => `data-${key}="${esc(value)}"`).join(' ')} title="${label}" aria-label="${label}">${glyph}</button>`;
-const moveButtons = (action, id) => iconButton(action, { id, dir: -1 }, 'nach oben', '↑') + iconButton(action, { id, dir: 1 }, 'nach unten', '↓');
-const editButton = (action, id, label = 'ändern') =>
-  `<button type="button" class="small edit" data-action="${action}" data-id="${esc(id)}" aria-label="${label}"><span class="wide">${label}</span><span class="narrow" aria-hidden="true">✎</span></button>`;
-
 function startView() {
   return `<div class="start">
     <h1>Budget</h1>
@@ -401,18 +395,16 @@ function problemsBanner() {
 function budgetView() {
   const summary = summarize(state.doc);
   const incomeRows = summary.income
-    .map((entry) => `<tr data-action="edit-income" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${amount(entry.values.month)}${amount(entry.values.year)}
-      <td class="actions">${moveButtons('move-income', entry.id)} ${editButton('edit-income', entry.id)}</td></tr>`)
+    .map((entry) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-income" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${amount(entry.values.month)}${amount(entry.values.year)}</tr>`)
     .join('');
   const itemRows = summary.groups
     .map(
       (group) =>
-        `<tr class="group" data-action="rename-group" data-id="${esc(group.name)}"><td colspan="4" class="span">${esc(group.name)}</td><td class="actions">${moveButtons('move-group', group.name)} ${editButton('rename-group', group.name, 'umbenennen')}</td></tr>` +
+        `<tr class="group" tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="rename-group" data-id="${esc(group.name)}"><td colspan="4" class="span">${esc(group.name)}</td></tr>` +
         group.items
-          .map((entry) => `<tr data-action="edit-item" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${week(entry.values.week)}${amount(entry.values.month)}${amount(entry.values.year)}
-            <td class="actions">${moveButtons('move-item', entry.id)} ${editButton('edit-item', entry.id)}</td></tr>`)
+          .map((entry) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-item" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${week(entry.values.week)}${amount(entry.values.month)}${amount(entry.values.year)}</tr>`)
           .join('') +
-        `<tr class="subtotal"><td>Zwischentotal ${esc(group.name)}</td>${week(group.total.week)}${amount(group.total.month)}${amount(group.total.year)}<td class="actions"></td></tr>`,
+        `<tr class="subtotal"><td>Zwischentotal ${esc(group.name)}</td>${week(group.total.week)}${amount(group.total.month)}${amount(group.total.year)}</tr>`,
     )
     .join('');
 
@@ -430,8 +422,8 @@ function budgetView() {
     <section class="block">
       <div class="block-head"><h2>Einnahmen</h2><div class="buttons"><button type="button" data-action="add-income">+ Einnahme</button></div></div>
       ${summary.income.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Einnahme</th><th class="num">Monat</th><th class="num">Jahr</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead>
-           <tbody>${incomeRows}<tr class="total"><td>Total Einnahmen</td>${amount(summary.incomeTotal.month)}${amount(summary.incomeTotal.year)}<td class="actions"></td></tr></tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>Einnahme</th><th class="num">Monat</th><th class="num">Jahr</th></tr></thead>
+           <tbody>${incomeRows}<tr class="total"><td>Total Einnahmen</td>${amount(summary.incomeTotal.month)}${amount(summary.incomeTotal.year)}</tr></tbody></table></div>`
         : '<p class="empty">Noch keine Einnahmen. Etwa der Nettolohn pro Monat und der 13. Monatslohn pro Jahr.</p>'}
     </section>
     <section class="block">
@@ -439,10 +431,10 @@ function budgetView() {
         <button type="button" data-action="add-item">+ Posten</button>
         <button type="button" data-action="csv-budget">CSV</button></div></div>
       ${summary.groups.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Posten</th><th class="num week">Woche</th><th class="num">Monat</th><th class="num">Jahr</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead>
+        ? `<div class="table-wrap"><table><thead><tr><th>Posten</th><th class="num week">Woche</th><th class="num">Monat</th><th class="num">Jahr</th></tr></thead>
            <tbody>${itemRows}
-           <tr class="total"><td>Total Budget</td>${week(summary.budgetTotal.week)}${amount(summary.budgetTotal.month)}${amount(summary.budgetTotal.year)}<td class="actions"></td></tr>
-           <tr class="subtotal"><td>Nicht verplant</td>${week(summary.unplanned.week)}${amount(summary.unplanned.month)}${amount(summary.unplanned.year)}<td class="actions"></td></tr>
+           <tr class="total"><td>Total Budget</td>${week(summary.budgetTotal.week)}${amount(summary.budgetTotal.month)}${amount(summary.budgetTotal.year)}</tr>
+           <tr class="subtotal"><td>Nicht verplant</td>${week(summary.unplanned.week)}${amount(summary.unplanned.month)}${amount(summary.unplanned.year)}</tr>
            </tbody></table></div>
            <p class="muted"><small>Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12. Totale sind aus den genauen Jahresbeträgen gerechnet und erst dann gerundet.</small></p>`
         : '<p class="empty">Noch keine Budgetposten.</p>'}
@@ -468,21 +460,18 @@ function potsView() {
   const balance = potBalance(doc, pot.id);
 
   const journalBody = journal
-    .map((row) => `<tr data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
+    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
       ${row.attachments.map((attachment) => `<small><button type="button" class="link" data-action="view-attachment" data-sha="${attachment.sha256}" data-entry="${row.id}">Beleg: ${esc(attachment.name || 'ansehen')}</button></small>`).join('')}</td>
-      ${inOut(row)}${amount(row.balance)}
-      <td class="actions">${editButton('edit-journal', row.id)}</td></tr>`)
+      ${inOut(row)}${amount(row.balance)}</tr>`)
     .join('');
   const planBody = forecast.rows
-    .map((row) => `<tr data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine(row.note)}</td>
-      ${inOut(row)}${amount(row.balance)}
-      <td class="actions"><button type="button" class="small" data-action="pay-plan" data-id="${row.id}" title="ins Journal übernehmen">bezahlt</button> ${editButton('edit-plan', row.id)}</td></tr>`)
+    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine(row.note)}</td>
+      ${inOut(row)}${amount(row.balance)}</tr>`)
     .join('');
 
   return `${list}
-    <section class="block">
-      <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2><div class="buttons">
-        ${moveButtons('move-pot', pot.id)} <button type="button" data-action="edit-pot" data-id="${pot.id}">Topf ändern</button></div></div>
+    <section class="block clickable" tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-pot" data-id="${pot.id}">
+      <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2></div>
       <div class="leads">
         ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
@@ -495,7 +484,7 @@ function potsView() {
         <button type="button" data-action="add-journal">+ Buchung</button>
         <button type="button" data-action="csv-journal" data-id="${pot.id}">CSV</button></div></div>
       ${journal.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Saldo</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead><tbody>${journalBody}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Saldo</th></tr></thead><tbody>${journalBody}</tbody></table></div>`
         : '<p class="empty">Noch keine Buchungen.</p>'}
     </section>
     <section class="block">
@@ -503,16 +492,15 @@ function potsView() {
         <button type="button" data-action="add-plan">+ Geplanter Eintrag</button>
         <button type="button" data-action="suggest-deposits">Einzahlungen vorschlagen</button></div></div>
       ${forecast.rows.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead>
-           <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td class="col-wide"></td><td class="col-wide"></td><td class="col-narrow"></td>${amount(forecast.start)}<td class="actions"></td></tr>${planBody}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th></tr></thead>
+           <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td class="col-wide"></td><td class="col-wide"></td><td class="col-narrow"></td>${amount(forecast.start)}</tr>${planBody}</tbody></table></div>`
         : '<p class="empty">Nichts geplant. «Einzahlungen vorschlagen» trägt die monatliche Einzahlung für die nächsten Monate ein.</p>'}
     </section>
     <section class="block">
       <div class="block-head"><h2>Wunschliste <small>noch ohne Termin</small></h2><div class="buttons"><button type="button" data-action="add-wish">+ Wunsch</button></div></div>
       ${wishes.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Was</th><th class="num">Schätzung</th><th>Stand</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead><tbody>${wishes
-            .map((wish) => `<tr data-action="edit-wish" data-id="${wish.id}"><td class="what">${esc(wish.what)}${noteLine(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td>
-              <td class="actions">${moveButtons('move-wish', wish.id)} ${editButton('edit-wish', wish.id)}</td></tr>`)
+        ? `<div class="table-wrap"><table><thead><tr><th>Was</th><th class="num">Schätzung</th><th>Stand</th></tr></thead><tbody>${wishes
+            .map((wish) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-wish" data-id="${wish.id}"><td class="what">${esc(wish.what)}${noteLine(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td></tr>`)
             .join('')}</tbody></table></div>`
         : '<p class="empty">Keine Wünsche.</p>'}
     </section>
@@ -691,6 +679,7 @@ function potForm(id) {
         render();
       }
     },
+    extras: id ? moveExtras((dir) => moveWithin('pots', id, dir)) : [],
     deleteLabel: 'Topf löschen',
     onDelete: id
       ? async () => {
@@ -866,14 +855,11 @@ const actions = {
   },
   'add-income': () => incomeForm(null),
   'edit-income': ({ id }) => incomeForm(id),
-  'move-income': ({ id, dir }) => moveWithin('income', id, Number(dir)),
   'add-item': () => itemForm(null),
   'edit-item': ({ id }) => itemForm(id),
-  'move-item': ({ id, dir }) => moveWithin('items', id, Number(dir), sameGroup),
-  'move-group': ({ id, dir }) => moveGroup(id, Number(dir)),
   'rename-group': ({ id }) =>
     openForm({
-      title: 'Gruppe umbenennen',
+      title: 'Gruppe',
       extras: moveExtras((dir) => moveGroup(id, dir)),
       fields: [{ name: 'name', label: 'Name der Gruppe', type: 'text', value: id, required: true }],
       onSubmit: ({ name }) => change((doc) => { for (const item of doc.items) if (item.group === id) item.group = name; }),
@@ -884,12 +870,10 @@ const actions = {
   },
   'add-pot': () => potForm(null),
   'edit-pot': ({ id }) => potForm(id),
-  'move-pot': ({ id, dir }) => moveWithin('pots', id, Number(dir)),
   'add-journal': () => journalForm(null),
   'edit-journal': ({ id }) => journalForm(id),
   'add-plan': () => planForm(null),
   'edit-plan': ({ id }) => planForm(id),
-  'pay-plan': ({ id }) => payPlanForm(id),
   'suggest-deposits': () => {
     const pot = find('pots', state.potId);
     if (!pot.monthlyDeposit) {
@@ -912,7 +896,6 @@ const actions = {
   },
   'add-wish': () => wishForm(null),
   'edit-wish': ({ id }) => wishForm(id),
-  'move-wish': ({ id, dir }) => moveWithin('wishes', id, Number(dir), samePot),
   'view-attachment': ({ entry, sha }) => viewAttachment(entry, sha),
   'csv-budget': () => download(budgetCsv(state.doc), `${defaultFileName().replace(EXTENSION, '')}-budgetposten.csv`, 'text/csv;charset=utf-8'),
   'csv-journal': ({ id }) => {
@@ -933,6 +916,15 @@ document.addEventListener('click', (event) => {
     console.error(error);
     showMessage('Fehler', [String(error.message ?? error)]);
   });
+});
+
+// Rows open their detail view with Enter or Space as well.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const element = event.target;
+  if (!(element instanceof HTMLElement) || !element.matches('tr[data-action], section[data-action]')) return;
+  event.preventDefault();
+  element.click();
 });
 
 // Controls of the report.
@@ -957,6 +949,7 @@ function applyTheme(theme) {
 applyTheme(['light', 'dark'].includes(settings.get('theme')) ? settings.get('theme') : 'auto');
 if (['budget', 'pots', 'report'].includes(settings.get('view'))) state.view = settings.get('view');
 $('#version').textContent = `Version ${VERSION}.`;
+$('#app-version').textContent = `v${VERSION}`;
 
 // "#beispiel" opens the invented example right away, "#beispiel-bericht" its report (for showing and for print tests).
 if (location.hash.startsWith('#beispiel')) {

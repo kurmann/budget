@@ -12,7 +12,7 @@ ausser zwei Einstellungen ohne Inhalt (gewählte Ansicht, hell oder dunkel).
 
 Dieses Repo enthält keine echten Daten. Das Beispiel ist frei erfunden.
 
-## Was die App kann (0.1.0)
+## Was die App kann
 
 - **Budget:** Einnahmen und Budgetposten mit Gruppe, Betrag, Rhythmus (pro Woche, Monat, Jahr) und Notiz. Jeder Posten
   wird pro Woche, Monat und Jahr gezeigt, mit Zwischentotal je Gruppe, Total und «Nicht verplant». Posten und Gruppen
@@ -79,7 +79,7 @@ Sie lässt sich mit jedem ZIP-Programm auspacken und ohne die App lesen.
 budget/                            der eine Oberordner im ZIP
 ├── bagit.txt                      BagIt-Version 1.0, UTF-8
 ├── bag-info.txt                   Etikett: Process-Identifier, Sort, Kind, Kind-Name, Form, Title, Producer,
-│                                  Payload-Oxum, Bag-Size
+│                                  Payload-Oxum, Bag-Size; Producer nennt die Version der App
 ├── manifest-sha256.txt            SHA-256 jeder Datei unter data/
 ├── tagmanifest-sha256.txt         SHA-256 von bagit.txt, bag-info.txt, manifest-sha256.txt, README.md
 ├── README.md                      erklärt die Kassette für Menschen
@@ -193,6 +193,18 @@ Bytes; eine veränderte Datei wird gemeldet; eine unbekannte Form wird abgewiese
   Systems. Geladen wird keine Schrift.
 - **Seitenzahlen** («Seite n von m») setzt der Browser über CSS; das können Chrome und Edge. Safari und Firefox
   drucken den Bericht ohne diese Fusszeile.
+
+## Bedienung
+
+Die Tabellen haben keine Knöpfe in den Zeilen. Ein Klick oder Tipp auf eine Zeile (mit der Tastatur: Tab, dann Enter
+oder Leertaste) öffnet ihre Detailansicht; dort wird geändert, gelöscht und nach oben oder unten verschoben, und ein
+geplanter Eintrag wird als «bezahlt» ins Journal übernommen. Ebenso der Kopf einer Gruppe (umbenennen, verschieben)
+und der Kopf eines Topfs.
+
+## Lizenz
+
+[MIT](LICENSE), Copyright (c) 2026 Patrick Kurmann. Die App ist frei verwendbar, mit Namensnennung und Quellenangabe
+(Link auf <https://github.com/kurmann/budget>).
 
 ## Backlog
 

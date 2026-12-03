@@ -15,6 +15,7 @@
 
 import { FORM, SCHEMA, TABLES } from './schema.js';
 import { canonical, referencedAttachments, validateDoc } from './model.js';
+import { VERSION } from './version.js';
 import { readZip, writeZip } from './zip.js';
 
 export const EXTENSION = '.budgetkassette';
@@ -147,7 +148,7 @@ export async function writeCassette(doc, attachments = new Map()) {
           'Kind-Name: Budget',
           `Form: ${FORM}`,
           `Title: ${oneLine(data.title)}`,
-          'Producer: Budget (Web-App)',
+          `Producer: Budget (Web-App) ${VERSION}`,
           `Payload-Oxum: ${octets}.${payload.length}`,
           `Bag-Size: ${bagSize(octets)}`,
           '',
