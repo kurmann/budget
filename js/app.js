@@ -2,7 +2,7 @@
 // Nothing is kept in the browser except two settings without content: the view and the theme.
 
 import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js';
-import { CassetteError, EXTENSION, readCassette, sha256Hex, writeCassette } from './core/cassette.js';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js';
 import { budgetCsv, journalCsv } from './core/csv.js';
 import { buildExample } from './core/example.js';
 import { canonical, emptyDoc, newId } from './core/model.js';
@@ -13,7 +13,8 @@ import {
 import { esc, goalText, reportHtml } from './core/report.js';
 import { VERSION, VERSION_LABEL } from './core/version.js';
 
-const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budgetkassette': [EXTENSION] } }];
+const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
+const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
 const INLINE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -216,6 +217,13 @@ async function mayDiscard() {
   return confirmDialog('Ungespeicherte Änderungen', 'Die Änderungen sind noch nicht gespeichert und gehen sonst verloren.', 'Verwerfen', { danger: true });
 }
 
+// "Speichern unter" proposes the current extension, also for a file opened with the old one.
+function proposedFileName() {
+  const name = state.fileName ?? defaultFileName();
+  const legacy = LEGACY_EXTENSIONS.find((extension) => name.endsWith(extension));
+  return legacy ? `${name.slice(0, -legacy.length)}${EXTENSION}` : name;
+}
+
 function defaultFileName() {
   const slug = state.doc.title
     .toLowerCase()
@@ -290,7 +298,7 @@ async function save(saveAs) {
   try {
     if (window.showSaveFilePicker) {
       if (saveAs || !state.handle) {
-        state.handle = await window.showSaveFilePicker({ suggestedName: state.fileName ?? defaultFileName(), types: PICKER_TYPES });
+        state.handle = await window.showSaveFilePicker({ suggestedName: proposedFileName(), types: SAVE_TYPES });
       }
       const writable = await state.handle.createWritable();
       await writable.write(bytes);
@@ -301,9 +309,9 @@ async function save(saveAs) {
         title: 'Speichern unter',
         intro: 'Dieser Browser kann nicht in dieselbe Datei zurückschreiben. Die Kassette wird heruntergeladen; lege sie danach an ihren Ort.',
         submitLabel: 'Herunterladen',
-        fields: [{ name: 'name', label: 'Dateiname', type: 'text', value: state.fileName ?? defaultFileName(), required: true }],
+        fields: [{ name: 'name', label: 'Dateiname', type: 'text', value: proposedFileName(), required: true }],
         onSubmit: ({ name }) => {
-          const fileName = name.endsWith(EXTENSION) ? name : `${name}${EXTENSION}`;
+          const fileName = [EXTENSION, ...LEGACY_EXTENSIONS].some((extension) => name.endsWith(extension)) ? name : `${name}${EXTENSION}`;
           download(bytes, fileName, 'application/octet-stream');
           done(fileName);
         },

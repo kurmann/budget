@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks a budget cassette exactly as the app does when opening it.
 //
-//   node tools/check-cassette.mjs datei.budgetkassette
+//   node tools/check-cassette.mjs datei.budget
 //
 // Silent and exit code 0 if everything is in order; otherwise the deviations on stderr and exit code 1.
 // With --json the data is written to stdout as one JSON object.
@@ -13,7 +13,7 @@ import { readCassette } from '../js/core/cassette.js';
 const args = process.argv.slice(2);
 const file = args.find((arg) => !arg.startsWith('--'));
 if (!file) {
-  console.error('Aufruf: node tools/check-cassette.mjs [--json] datei.budgetkassette');
+  console.error('Aufruf: node tools/check-cassette.mjs [--json] datei.budget');
   process.exit(2);
 }
 try {

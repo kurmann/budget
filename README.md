@@ -6,7 +6,7 @@ Vorausplanung, Wunschliste und Jahresübersicht. Sie läuft ganz im Browser.
 **Die App:** <https://kurmann.github.io/budget/> · mit Beispiel: <https://kurmann.github.io/budget/#beispiel>
 
 Die Logik ist öffentlich, die Daten sind es nicht: Der ganze Bestand ist **eine Datei auf dem eigenen Gerät**, die
-Budgetkassette (`.budgetkassette`). Man öffnet sie in der App, arbeitet und speichert sie wieder. Es gibt keinen
+Budgetkassette (`.budget`). Man öffnet sie in der App, arbeitet und speichert sie wieder. Es gibt keinen
 Server, kein Konto und keine Analyse; die App lädt nichts nach und schickt nichts weg. Im Browser bleibt nichts zurück
 ausser zwei Einstellungen ohne Inhalt (gewählte Ansicht, hell oder dunkel).
 
@@ -72,7 +72,7 @@ test/                       Tests für node --test
 
 ## Datenformat: die Budgetkassette
 
-Eine Budgetkassette ist eine Kassette nach BagIt (RFC 8493), als ZIP verpackt, mit der Endung `.budgetkassette`.
+Eine Budgetkassette ist eine Kassette nach BagIt (RFC 8493), als ZIP verpackt, mit der Endung `.budget`. Gepackt (eine Datei, für diese App) und ausgepackt (ein Ordner, etwa fürs Archiv) trägt sie dieselbe Endung; die Endung nennt die Art. Bis 0.1.2 hiess die Endung `.budgetkassette`; solche Dateien öffnet die App weiterhin und speichert sie unter «Speichern unter» mit der neuen Endung.
 Sie lässt sich mit jedem ZIP-Programm auspacken und ohne die App lesen.
 
 ```text
@@ -136,8 +136,8 @@ Kassette aufgeht.
 **Von Hand prüfen:**
 
 ```sh
-unzip -t haushalt.budgetkassette
-unzip haushalt.budgetkassette && cd budget
+unzip -t haushalt.budget
+unzip haushalt.budget && cd budget
 shasum -a 256 -c manifest-sha256.txt
 shasum -a 256 -c tagmanifest-sha256.txt
 ```
@@ -145,9 +145,9 @@ shasum -a 256 -c tagmanifest-sha256.txt
 ### Eine Kassette aus JSON erzeugen
 
 ```sh
-node tools/make-cassette.mjs tools/beispiel-eingabe.json haushalt.budgetkassette
-node tools/check-cassette.mjs haushalt.budgetkassette        # still bei Erfolg, sonst Abweichungen und Exit-Code 1
-node tools/check-cassette.mjs --json haushalt.budgetkassette  # die Daten als JSON
+node tools/make-cassette.mjs tools/beispiel-eingabe.json haushalt.budget
+node tools/check-cassette.mjs haushalt.budget        # still bei Erfolg, sonst Abweichungen und Exit-Code 1
+node tools/check-cassette.mjs --json haushalt.budget  # die Daten als JSON
 ```
 
 Die Eingabe ist ein JSON-Objekt mit `title`, `id` und den Listen `income`, `items`, `pots`, `journal`, `plan`,

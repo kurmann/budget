@@ -5,6 +5,17 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.2.0] - 2026-12-03
+
+### Geändert
+
+- Die Kassette trägt die Endung `.budget` statt `.budgetkassette` (Beispiel: `Familie.budget`). Gepackt und ausgepackt
+  ist es dieselbe Endung; sie nennt die Art.
+
+### Kompatibilität und Daten
+
+- Dateien auf `.budgetkassette` werden weiterhin geöffnet; der Inhalt ist unverändert, Umbenennen genügt.
+
 ## [0.1.2] - 2026-12-03
 
 ### Geändert
@@ -51,6 +62,7 @@ Ausgeliefert mit der Anzeige «0.1.1-beta».
 - Werkzeuge für Node: Kassette aus JSON erzeugen (`tools/make-cassette.mjs`), Kassette prüfen
   (`tools/check-cassette.mjs`).
 
+[0.2.0]: https://github.com/kurmann/budget/releases/tag/v0.2.0
 [0.1.2]: https://github.com/kurmann/budget/releases/tag/v0.1.2
 [0.1.1]: https://github.com/kurmann/budget/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kurmann/budget/releases/tag/v0.1.0

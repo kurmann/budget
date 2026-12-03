@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes a valid budget cassette from a JSON file.
 //
-//   node tools/make-cassette.mjs eingabe.json ausgabe.budgetkassette
+//   node tools/make-cassette.mjs eingabe.json ausgabe.budget
 //
 // The JSON has the shape of the document (see README, "Datenformat"), with these conveniences:
 //   - Amounts: a whole number is taken as Rappen (170000), a string as francs ("1'700.00" or "1700").
@@ -93,7 +93,7 @@ export async function buildCassette(input, baseDir = '.') {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [inputPath, outputPath] = process.argv.slice(2);
   if (!inputPath || !outputPath) {
-    console.error('Aufruf: node tools/make-cassette.mjs eingabe.json ausgabe.budgetkassette');
+    console.error('Aufruf: node tools/make-cassette.mjs eingabe.json ausgabe.budget');
     process.exit(2);
   }
   try {

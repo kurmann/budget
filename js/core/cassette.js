@@ -1,4 +1,4 @@
-// The budget cassette: a BagIt bag (RFC 8493), serialized as ZIP, extension .budgetkassette.
+// The budget cassette: a BagIt bag (RFC 8493), serialized as ZIP, extension .budget (the same extension as the unpacked bag folder; until 0.1.2: .budgetkassette).
 //
 //   budget/                      the one top-level directory of the serialization
 //     bagit.txt
@@ -18,7 +18,9 @@ import { canonical, referencedAttachments, validateDoc } from './model.js';
 import { VERSION } from './version.js';
 import { readZip, writeZip } from './zip.js';
 
-export const EXTENSION = '.budgetkassette';
+export const EXTENSION = '.budget';
+// Written until 0.1.2; still opened.
+export const LEGACY_EXTENSIONS = ['.budgetkassette'];
 export const BASE_DIR = 'budget';
 
 const encoder = new TextEncoder();
@@ -106,7 +108,7 @@ function oneLine(text) {
  * Writes a cassette.
  * @param {object} doc         the document (see model.js); it is validated and brought into canonical form
  * @param {Map<string, Uint8Array>} attachments  content by SHA-256; only referenced ones are written
- * @returns {Promise<Uint8Array>} the bytes of the .budgetkassette file
+ * @returns {Promise<Uint8Array>} the bytes of the .budget file
  */
 export async function writeCassette(doc, attachments = new Map()) {
   const errors = validateDoc(doc);
