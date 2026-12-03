@@ -50,7 +50,10 @@ button.icon { min-height: 2rem; min-width: 2rem; padding: 0.1rem 0.35rem; }
 button.link { border: 0; background: none; padding: 0; min-height: 0; text-decoration: underline; text-align: left; }
 button.link:hover { background: none; color: var(--red); }
 :focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-button .narrow { display: none; }
+.narrow, .col-narrow { display: none; }
+tr[data-action] { cursor: pointer; }
+tr[data-action]:hover td { background: color-mix(in srgb, var(--line) 25%, transparent); }
+.dialog-extras { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Bar and tabs */
@@ -183,11 +186,13 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   .bar { position: static; }
   .report { padding: 14px 12px; font-size: 11px; }
   .week { display: none; }
-  button.icon, button.edit { min-width: 1.9rem; min-height: 1.9rem; padding: 0.1rem 0.3rem; }
-  button .wide { display: none; }
-  button .narrow { display: inline; }
-  td.actions { padding-left: 0; }
-  td.what { min-width: 6.5rem; }
+  /* On a phone the rows carry no buttons: a tap on a row opens its form, which also moves it. */
+  td.actions, th.actions { display: none; }
+  .wide { display: none; }
+  .narrow { display: inline; }
+  .col-wide { display: none; }
+  .col-narrow { display: table-cell; }
+  td.what { min-width: 5.5rem; }
 }
 
 /* Print: paper white and ink black, whatever the screen shows; no controls.

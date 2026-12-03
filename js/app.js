@@ -57,10 +57,26 @@ function openDialog(html, { wide = false, onClose } = {}) {
   if (!dialog.open) dialog.showModal();
 }
 
-dialog.addEventListener('close', () => {
-  dialogCleanup?.();
+function finishDialog() {
+  const cleanup = dialogCleanup;
   dialogCleanup = null;
   dialog.innerHTML = '';
+  cleanup?.();
+}
+
+/** Closes the dialog at once, so that the next one can open in the same step. */
+let closedByApp = false;
+function closeDialog() {
+  if (!dialog.open) return;
+  finishDialog();
+  closedByApp = true;
+  dialog.close();
+}
+
+// The close event arrives later; it only has work to do when the browser closed the dialog (Escape).
+dialog.addEventListener('close', () => {
+  if (closedByApp) closedByApp = false;
+  else finishDialog();
 });
 
 function showMessage(title, lines, details = []) {
@@ -80,7 +96,7 @@ function confirmDialog(title, text, okLabel, { danger = false } = {}) {
     );
     $('#confirm-ok').addEventListener('click', () => {
       result = true;
-      dialog.close();
+      closeDialog();
     });
   });
 }
@@ -90,7 +106,7 @@ function confirmDialog(title, text, okLabel, { danger = false } = {}) {
  * type: text | amount | select | date | month | number | checkbox | textarea | files
  * onSubmit receives the values (amounts in Rappen); it may return a message to keep the form open.
  */
-function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, deleteLabel = 'Löschen', intro = '' }) {
+function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, deleteLabel = 'Löschen', intro = '', extras = [] }) {
   const control = (field) => {
     const id = `f-${field.name}`;
     const required = field.required ? ' required' : '';
@@ -123,6 +139,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
   openDialog(`<h2>${esc(title)}</h2>${intro ? `<p class="dialog-text">${esc(intro)}</p>` : ''}
     <form novalidate>${fields.map(row).join('')}
       <p class="neg" id="form-error" role="alert" hidden></p>
+      ${extras.length ? `<div class="dialog-extras">${extras.map((extra, index) => `<button type="button" class="small" data-extra="${index}">${esc(extra.label)}</button>`).join('')}</div>` : ''}
       <div class="dialog-buttons">
         ${onDelete ? `<button type="button" class="danger" id="form-delete">${esc(deleteLabel)}</button><span class="spacer"></span>` : ''}
         <button type="button" data-action="close-dialog">Abbrechen</button>
@@ -162,11 +179,18 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
     }
     const message = await onSubmit(values);
     if (message) fail(message);
-    else dialog.close();
+    else closeDialog();
   });
+  for (const button of form.querySelectorAll('[data-extra]')) {
+    button.addEventListener('click', () => {
+      const extra = extras[Number(button.dataset.extra)];
+      if (extra.close) closeDialog();
+      extra.run();
+    });
+  }
   $('#form-delete')?.addEventListener('click', async () => {
     await onDelete();
-    dialog.close();
+    closeDialog();
   });
   form.querySelector('input:not([type="checkbox"]), select, textarea')?.focus();
 }
@@ -335,6 +359,10 @@ window.addEventListener('drop', async (event) => {
 const amount = (rappen, { blank = false, flag = false } = {}) =>
   `<td class="num${rappen < 0 ? ' neg' : ''}">${blank && rappen === 0 ? '' : formatAmount(rappen)}${flag && rappen < 0 ? ' !' : ''}</td>`;
 const noteLine = (text) => (text ? `<small>${esc(text)}</small>` : '');
+/** In and out as two columns; on a phone as one signed column. */
+const inOut = (row) =>
+  `${amount(row.in, { blank: true }).replace('class="num', 'class="num col-wide')}${amount(row.out, { blank: true }).replace('class="num', 'class="num col-wide')}` +
+  `<td class="num col-narrow">${row.in - row.out > 0 ? '+' : ''}${formatAmount(row.in - row.out)}</td>`;
 const week = (rappen) => amount(rappen).replace('class="num', 'class="num week');
 const entered = (entry) => `<small>${formatAmount(entry.amount)} ${RHYTHM_LABELS[entry.rhythm]}${entry.note ? ` · ${esc(entry.note)}` : ''}</small>`;
 const lead = (label, value) => {
@@ -373,15 +401,15 @@ function problemsBanner() {
 function budgetView() {
   const summary = summarize(state.doc);
   const incomeRows = summary.income
-    .map((entry) => `<tr><td class="what">${esc(entry.name)}${entered(entry)}</td>${amount(entry.values.month)}${amount(entry.values.year)}
+    .map((entry) => `<tr data-action="edit-income" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${amount(entry.values.month)}${amount(entry.values.year)}
       <td class="actions">${moveButtons('move-income', entry.id)} ${editButton('edit-income', entry.id)}</td></tr>`)
     .join('');
   const itemRows = summary.groups
     .map(
       (group) =>
-        `<tr class="group"><td colspan="4" class="span">${esc(group.name)}</td><td class="actions">${moveButtons('move-group', group.name)} ${editButton('rename-group', group.name, 'umbenennen')}</td></tr>` +
+        `<tr class="group" data-action="rename-group" data-id="${esc(group.name)}"><td colspan="4" class="span">${esc(group.name)}</td><td class="actions">${moveButtons('move-group', group.name)} ${editButton('rename-group', group.name, 'umbenennen')}</td></tr>` +
         group.items
-          .map((entry) => `<tr><td class="what">${esc(entry.name)}${entered(entry)}</td>${week(entry.values.week)}${amount(entry.values.month)}${amount(entry.values.year)}
+          .map((entry) => `<tr data-action="edit-item" data-id="${entry.id}"><td class="what">${esc(entry.name)}${entered(entry)}</td>${week(entry.values.week)}${amount(entry.values.month)}${amount(entry.values.year)}
             <td class="actions">${moveButtons('move-item', entry.id)} ${editButton('edit-item', entry.id)}</td></tr>`)
           .join('') +
         `<tr class="subtotal"><td>Zwischentotal ${esc(group.name)}</td>${week(group.total.week)}${amount(group.total.month)}${amount(group.total.year)}<td class="actions"></td></tr>`,
@@ -440,14 +468,14 @@ function potsView() {
   const balance = potBalance(doc, pot.id);
 
   const journalBody = journal
-    .map((row) => `<tr><td class="nowrap">${formatDate(row.date)}</td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
+    .map((row) => `<tr data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
       ${row.attachments.map((attachment) => `<small><button type="button" class="link" data-action="view-attachment" data-sha="${attachment.sha256}" data-entry="${row.id}">Beleg: ${esc(attachment.name || 'ansehen')}</button></small>`).join('')}</td>
-      ${amount(row.in, { blank: true })}${amount(row.out, { blank: true })}${amount(row.balance)}
+      ${inOut(row)}${amount(row.balance)}
       <td class="actions">${editButton('edit-journal', row.id)}</td></tr>`)
     .join('');
   const planBody = forecast.rows
-    .map((row) => `<tr><td class="nowrap">${monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine(row.note)}</td>
-      ${amount(row.in, { blank: true })}${amount(row.out, { blank: true })}${amount(row.balance)}
+    .map((row) => `<tr data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine(row.note)}</td>
+      ${inOut(row)}${amount(row.balance)}
       <td class="actions"><button type="button" class="small" data-action="pay-plan" data-id="${row.id}" title="ins Journal übernehmen">bezahlt</button> ${editButton('edit-plan', row.id)}</td></tr>`)
     .join('');
 
@@ -467,7 +495,7 @@ function potsView() {
         <button type="button" data-action="add-journal">+ Buchung</button>
         <button type="button" data-action="csv-journal" data-id="${pot.id}">CSV</button></div></div>
       ${journal.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Was</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Saldo</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead><tbody>${journalBody}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Saldo</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead><tbody>${journalBody}</tbody></table></div>`
         : '<p class="empty">Noch keine Buchungen.</p>'}
     </section>
     <section class="block">
@@ -475,15 +503,15 @@ function potsView() {
         <button type="button" data-action="add-plan">+ Geplanter Eintrag</button>
         <button type="button" data-action="suggest-deposits">Einzahlungen vorschlagen</button></div></div>
       ${forecast.rows.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Prognose</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead>
-           <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td></td><td></td>${amount(forecast.start)}<td class="actions"></td></tr>${planBody}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead>
+           <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td class="col-wide"></td><td class="col-wide"></td><td class="col-narrow"></td>${amount(forecast.start)}<td class="actions"></td></tr>${planBody}</tbody></table></div>`
         : '<p class="empty">Nichts geplant. «Einzahlungen vorschlagen» trägt die monatliche Einzahlung für die nächsten Monate ein.</p>'}
     </section>
     <section class="block">
       <div class="block-head"><h2>Wunschliste <small>noch ohne Termin</small></h2><div class="buttons"><button type="button" data-action="add-wish">+ Wunsch</button></div></div>
       ${wishes.length
         ? `<div class="table-wrap"><table><thead><tr><th>Was</th><th class="num">Schätzung</th><th>Stand</th><th class="actions"><span class="sr">Aktionen</span></th></tr></thead><tbody>${wishes
-            .map((wish) => `<tr><td class="what">${esc(wish.what)}${noteLine(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td>
+            .map((wish) => `<tr data-action="edit-wish" data-id="${wish.id}"><td class="what">${esc(wish.what)}${noteLine(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td>
               <td class="actions">${moveButtons('move-wish', wish.id)} ${editButton('edit-wish', wish.id)}</td></tr>`)
             .join('')}</tbody></table></div>`
         : '<p class="empty">Keine Wünsche.</p>'}
@@ -593,6 +621,25 @@ function moveWithin(table, id, direction, same = () => true) {
   });
 }
 
+/** "Move up / down" inside a form; on a phone the rows show no buttons, a tap on the row opens the form. */
+const moveExtras = (run) => [
+  { label: '↑ nach oben', run: () => run(-1) },
+  { label: '↓ nach unten', run: () => run(1) },
+];
+const sameGroup = (a, b) => a.group === b.group;
+const samePot = (a, b) => a.pot === b.pot;
+
+function moveGroup(name, direction) {
+  change((doc) => {
+    const groups = groupNames(doc.items);
+    const index = groups.indexOf(name);
+    const other = index + direction;
+    if (other < 0 || other >= groups.length) return;
+    [groups[index], groups[other]] = [groups[other], groups[index]];
+    doc.items = groups.flatMap((group) => doc.items.filter((item) => item.group === group));
+  });
+}
+
 function incomeForm(id) {
   const entry = find('income', id) ?? { name: '', amount: null, rhythm: 'month', note: '' };
   openForm({
@@ -603,6 +650,7 @@ function incomeForm(id) {
       { name: 'rhythm', label: 'Rhythmus', type: 'select', value: entry.rhythm, options: rhythmOptions },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
     ],
+    extras: id ? moveExtras((dir) => moveWithin('income', id, dir)) : [],
     onSubmit: (values) => upsert('income', id, values),
     onDelete: id ? () => remove('income', id) : null,
   });
@@ -619,6 +667,7 @@ function itemForm(id) {
       { name: 'rhythm', label: 'Rhythmus', type: 'select', value: entry.rhythm, options: rhythmOptions },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
     ],
+    extras: id ? moveExtras((dir) => moveWithin('items', id, dir, sameGroup)) : [],
     onSubmit: (values) => upsert('items', id, values),
     onDelete: id ? () => remove('items', id) : null,
   });
@@ -709,6 +758,7 @@ function planForm(id) {
       { name: 'deposit', label: 'Ist die Einzahlung aus dem Budget', type: 'checkbox', value: entry.deposit },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
     ],
+    extras: id ? [{ label: 'bezahlt: ins Journal übernehmen', close: true, run: () => payPlanForm(id) }] : [],
     onSubmit: (values) => upsert('plan', id, { pot: entry.pot, ...values }),
     onDelete: id ? () => remove('plan', id) : null,
   });
@@ -749,6 +799,7 @@ function wishForm(id) {
       { name: 'status', label: 'Stand', type: 'text', value: entry.status, list: ['Idee', 'abklären', 'entschieden'] },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
     ],
+    extras: id ? moveExtras((dir) => moveWithin('wishes', id, dir, samePot)) : [],
     onSubmit: (values) => upsert('wishes', id, { pot: entry.pot, ...values }),
     onDelete: id ? () => remove('wishes', id) : null,
   });
@@ -784,7 +835,7 @@ function viewAttachment(entryId, sha256) {
 // ---------------------------------------------------------------- actions
 
 const actions = {
-  'close-dialog': () => dialog.close(),
+  'close-dialog': () => closeDialog(),
   async new() {
     if (!(await mayDiscard())) return;
     setDocument({ doc: emptyDoc(), attachments: new Map() });
@@ -818,19 +869,12 @@ const actions = {
   'move-income': ({ id, dir }) => moveWithin('income', id, Number(dir)),
   'add-item': () => itemForm(null),
   'edit-item': ({ id }) => itemForm(id),
-  'move-item': ({ id, dir }) => moveWithin('items', id, Number(dir), (a, b) => a.group === b.group),
-  'move-group': ({ id, dir }) =>
-    change((doc) => {
-      const groups = groupNames(doc.items);
-      const index = groups.indexOf(id);
-      const other = index + Number(dir);
-      if (other < 0 || other >= groups.length) return;
-      [groups[index], groups[other]] = [groups[other], groups[index]];
-      doc.items = groups.flatMap((group) => doc.items.filter((item) => item.group === group));
-    }),
+  'move-item': ({ id, dir }) => moveWithin('items', id, Number(dir), sameGroup),
+  'move-group': ({ id, dir }) => moveGroup(id, Number(dir)),
   'rename-group': ({ id }) =>
     openForm({
       title: 'Gruppe umbenennen',
+      extras: moveExtras((dir) => moveGroup(id, dir)),
       fields: [{ name: 'name', label: 'Name der Gruppe', type: 'text', value: id, required: true }],
       onSubmit: ({ name }) => change((doc) => { for (const item of doc.items) if (item.group === id) item.group = name; }),
     }),
@@ -868,7 +912,7 @@ const actions = {
   },
   'add-wish': () => wishForm(null),
   'edit-wish': ({ id }) => wishForm(id),
-  'move-wish': ({ id, dir }) => moveWithin('wishes', id, Number(dir), (a, b) => a.pot === b.pot),
+  'move-wish': ({ id, dir }) => moveWithin('wishes', id, Number(dir), samePot),
   'view-attachment': ({ entry, sha }) => viewAttachment(entry, sha),
   'csv-budget': () => download(budgetCsv(state.doc), `${defaultFileName().replace(EXTENSION, '')}-budgetposten.csv`, 'text/csv;charset=utf-8'),
   'csv-journal': ({ id }) => {
