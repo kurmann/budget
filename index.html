@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Nothing is loaded from elsewhere and nothing is sent anywhere: no connect-src, no external sources. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Budget und Töpfe im Browser. Die Daten bleiben als Datei auf dem eigenen Rechner.">
+  <title>Budget</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css?v=0.1.0">
+  <script type="module" src="js/app.js?v=0.1.0"></script>
+</head>
+<body>
+  <header class="bar no-print">
+    <div class="bar-title">
+      <span class="app-name">Budget</span>
+      <button type="button" class="doc-title" id="doc-title" data-action="rename" hidden></button>
+      <span class="chip" id="save-state" hidden></span>
+    </div>
+    <div class="bar-actions">
+      <button type="button" data-action="new">Neu</button>
+      <button type="button" data-action="open">Öffnen</button>
+      <button type="button" data-action="save" id="save-button" class="primary" disabled>Speichern</button>
+      <button type="button" data-action="save-as" id="save-as-button" disabled>Speichern unter</button>
+      <button type="button" data-action="example">Beispiel laden</button>
+      <button type="button" data-action="theme" id="theme-button" title="Darstellung wechseln">Darstellung</button>
+    </div>
+  </header>
+  <nav class="tabs no-print" id="tabs" hidden>
+    <button type="button" data-action="view" data-view="budget">Budget</button>
+    <button type="button" data-action="view" data-view="pots">Töpfe</button>
+    <button type="button" data-action="view" data-view="report">Bericht</button>
+  </nav>
+  <main id="main">
+    <noscript><p>Diese App braucht JavaScript. Sie lädt nichts nach und schickt nichts weg.</p></noscript>
+  </main>
+  <footer class="foot no-print">
+    <p>Die App speichert nichts im Browser und schickt nichts weg. Der ganze Bestand ist die Datei auf dem eigenen Gerät.
+      <span id="version"></span></p>
+  </footer>
+  <dialog id="dialog"></dialog>
+  <input type="file" id="file-input" hidden>
+</body>
+</html>

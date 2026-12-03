@@ -1,0 +1,30 @@
+# Changelog
+
+Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
+
+Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+## [0.1.0] - 2026-12-03
+
+### Hinzugefügt
+
+- Budget: Einnahmen und Budgetposten mit Gruppe, Betrag, Rhythmus (Woche, Monat, Jahr) und Notiz; Anzeige pro Woche,
+  Monat und Jahr, Zwischentotale je Gruppe, Total, «Nicht verplant»; anlegen, ändern, löschen, umsortieren.
+- Töpfe: monatliche Einzahlung, Saldoziel, Journal mit laufendem Saldo, Vorausplanung mit Prognose, Einzahlungen
+  vorschlagen, «bezahlt» übernimmt einen geplanten Eintrag ins Journal, Monat des Saldoziels, Wunschliste,
+  Jahresübersicht.
+- Belege an Buchungen: anhängen, ansehen, herunterladen.
+- Budgetkassette (`.budgetkassette`, Form `budget/1`): BagIt als ZIP mit Manifest, Payload-Oxum, README, JSON Lines
+  und Schema; Neu, Öffnen (auch durch Hineinziehen), Speichern, Speichern unter; Prüfung gegen das Manifest beim
+  Öffnen; gleiche Daten ergeben gleiche Bytes.
+- Speichern in dieselbe Datei in Chrome und Edge (File System Access API), sonst als Download; Warnung bei
+  Ungespeichertem.
+- Bericht zum Drucken und als PDF: A4, Schreibmaschinen-Satz, gezeichnete Säulendiagramme (Budget nach Gruppen, Saldo
+  und Prognose je Topf mit Saldoziel), Seitenzahlen, wiederholte Tabellenköpfe; Umfang wählbar.
+- CSV-Export der Budgetposten und des Journals je Topf (Semikolon, UTF-8 mit BOM).
+- Beispiel mit erfundenem Bestand; hell und dunkel.
+- Werkzeuge für Node: Kassette aus JSON erzeugen (`tools/make-cassette.mjs`), Kassette prüfen
+  (`tools/check-cassette.mjs`).
+
+[0.1.0]: https://github.com/kurmann/budget/releases/tag/v0.1.0

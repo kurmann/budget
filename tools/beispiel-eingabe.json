@@ -1,0 +1,8 @@
+{ "title": "Beispiel aus JSON",
+  "id": "01BEISP1ELE1NGABE000000000",
+  "income": [{ "name": "Lohn", "amount": "5'000.00", "rhythm": "month" }],
+  "items": [{ "group": "Haushalt", "name": "Essen", "amount": 20000, "rhythm": "week" }],
+  "pots": [{ "id": "topf-a", "name": "Topf A", "monthlyDeposit": "100", "goal": "1000.00" }],
+  "journal": [{ "pot": "topf-a", "date": "2026-11-01", "what": "Budget November", "area": "Einzahlung", "in": "100.00" }],
+  "plan": [{ "pot": "topf-a", "month": "2026-12", "what": "Budget Dezember", "in": "100.00", "deposit": true }],
+  "wishes": [{ "pot": "topf-a", "what": "Etwas Schönes" }] }
