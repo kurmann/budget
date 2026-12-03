@@ -11,7 +11,7 @@ import {
   DEPOSIT_AREA, forecastRows, formatDate, journalFromPlan, journalRows, monthLabel, potBalance, suggestDeposits, yearOverview,
 } from './core/pots.js';
 import { esc, goalText, reportHtml } from './core/report.js';
-import { VERSION } from './core/version.js';
+import { VERSION, VERSION_LABEL } from './core/version.js';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budgetkassette': [EXTENSION] } }];
 const INLINE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
@@ -949,7 +949,7 @@ function applyTheme(theme) {
 applyTheme(['light', 'dark'].includes(settings.get('theme')) ? settings.get('theme') : 'auto');
 if (['budget', 'pots', 'report'].includes(settings.get('view'))) state.view = settings.get('view');
 $('#version').textContent = `Version ${VERSION}.`;
-$('#app-version').textContent = `v${VERSION}`;
+$('#app-version').textContent = VERSION_LABEL;
 
 // "#beispiel" opens the invented example right away, "#beispiel-bericht" its report (for showing and for print tests).
 if (location.hash.startsWith('#beispiel')) {

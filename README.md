@@ -201,6 +201,20 @@ oder Leertaste) öffnet ihre Detailansicht; dort wird geändert, gelöscht und n
 geplanter Eintrag wird als «bezahlt» ins Journal übernommen. Ebenso der Kopf einer Gruppe (umbenennen, verschieben)
 und der Kopf eines Topfs.
 
+## Release
+
+Entwickelt wird auf GitHub. Ein Release ist der Push von `main` und Tag auf GitHub; GitHub Pages liefert den Stand
+danach an alle aus. Ein Artefakt wird nicht gebaut.
+
+1. Änderungen bringen je eine Datei unter `.changes/` mit (Versionstyp `major`, `minor`, `patch` oder `none`).
+2. Beim Release: Version aus den Änderungsdateien bestimmen, an den drei Stellen nachführen (`js/core/version.js`,
+   `index.html` bei `?v=`, `package.json`; ein Test prüft die Übereinstimmung), CHANGELOG schreiben, verbrauchte
+   Änderungsdateien entfernen, `node --test`.
+3. Commit auf `main`, Tag `vMAJOR.MINOR.PATCH`, beides nach GitHub pushen. Kein veröffentlichter Tag wird verschoben.
+4. Warten, bis die Live-Seite die neue Version im Kopf zeigt, und sie einmal laden. Erst dann ist die Version released.
+
+«beta» im Kopf der App ist ein Kennzeichen, solange die Version unter 1.0 liegt; es gehört nicht zur Version.
+
 ## Lizenz
 
 [MIT](LICENSE), Copyright (c) 2026 Patrick Kurmann. Die App ist frei verwendbar, mit Namensnennung und Quellenangabe

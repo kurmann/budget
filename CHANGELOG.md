@@ -5,7 +5,18 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [0.1.1-beta] - 2026-12-03
+## [0.1.2] - 2026-12-03
+
+### Geändert
+
+- Die Version heisst ohne Zusatz, in Tag, CHANGELOG und Kassette gleich. «beta» ist nur noch ein Kennzeichen im Kopf
+  der App, solange die Version unter 1.0 liegt.
+- Änderungen laufen ab jetzt über Änderungsdateien unter `.changes/`; ein Release ist der Push von `main` und Tag
+  auf GitHub, danach die Prüfung der Live-Seite (siehe README, «Release»).
+
+## [0.1.1] - 2026-12-03
+
+Ausgeliefert mit der Anzeige «0.1.1-beta».
 
 ### Geändert
 
@@ -40,5 +51,6 @@ die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Werkzeuge für Node: Kassette aus JSON erzeugen (`tools/make-cassette.mjs`), Kassette prüfen
   (`tools/check-cassette.mjs`).
 
-[0.1.1-beta]: https://github.com/kurmann/budget/releases/tag/v0.1.1
+[0.1.2]: https://github.com/kurmann/budget/releases/tag/v0.1.2
+[0.1.1]: https://github.com/kurmann/budget/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kurmann/budget/releases/tag/v0.1.0
