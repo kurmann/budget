@@ -209,6 +209,15 @@ test('Version: eine Quelle, index.html und package.json tragen denselben Wert', 
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.deepEqual([...html.matchAll(/\?v=([^"]+)"/g)].map((match) => match[1]), [VERSION, VERSION]);
   assert.equal(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version, VERSION);
+  // Every relative import carries the version, so a browser never mixes modules of two releases.
+  const { readdir } = await import('node:fs/promises');
+  const files = ['../js/app.js', ...(await readdir(new URL('../js/core/', import.meta.url))).map((name) => `../js/core/${name}`)];
+  for (const file of files) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    for (const [, specifier] of source.matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+      assert.ok(specifier.endsWith(`.js?v=${VERSION}`), `${file}: ${specifier}`);
+    }
+  }
   const { doc, attachments } = await buildExample(sha256Hex);
   const entries = await readZip(await writeCassette(doc, attachments));
   assert.match(decoder.decode(entries.find((entry) => entry.name === 'budget/bag-info.txt').data), new RegExp(`^Producer: Budget \\(Web-App\\) ${VERSION}$`, 'm'));

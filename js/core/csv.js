@@ -1,8 +1,8 @@
 // CSV export: semicolon-separated, UTF-8 with BOM, CRLF — opens correctly in Excel and Numbers with Swiss settings.
 
-import { RHYTHM_LABELS, summarize } from './budget.js';
-import { formatDate, journalRows } from './pots.js';
-import { toInput } from './money.js';
+import { RHYTHM_LABELS, summarize } from './budget.js?v=0.2.1';
+import { formatDate, journalRows } from './pots.js?v=0.2.1';
+import { toInput } from './money.js?v=0.2.1';
 
 /** Text cells that a spreadsheet would read as a formula get a leading apostrophe. */
 function text(value) {

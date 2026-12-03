@@ -1,7 +1,7 @@
 // Budget arithmetic. Everything is derived from the exact amount per year,
 // so week, month and year never drift apart: week x 52, month x 12, year x 1.
 
-import { divRound } from './money.js';
+import { divRound } from './money.js?v=0.2.1';
 
 export const RHYTHMS = ['week', 'month', 'year'];
 export const RHYTHM_LABELS = { week: 'pro Woche', month: 'pro Monat', year: 'pro Jahr' };

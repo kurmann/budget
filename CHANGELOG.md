@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.2.1] - 2026-12-03
+
+### Behoben
+
+- Nach einem Release startete die App bis zu zehn Minuten lang nicht, wenn der Browser noch Module der vorigen Fassung
+  hielt (neue `app.js`, altes Modul). Jeder Import trägt jetzt die Version; `tools/set-version.mjs` schreibt sie an
+  alle Stellen.
+
 ## [0.2.0] - 2026-12-03
 
 ### Geändert
@@ -62,6 +70,7 @@ Ausgeliefert mit der Anzeige «0.1.1-beta».
 - Werkzeuge für Node: Kassette aus JSON erzeugen (`tools/make-cassette.mjs`), Kassette prüfen
   (`tools/check-cassette.mjs`).
 
+[0.2.1]: https://github.com/kurmann/budget/releases/tag/v0.2.1
 [0.2.0]: https://github.com/kurmann/budget/releases/tag/v0.2.0
 [0.1.2]: https://github.com/kurmann/budget/releases/tag/v0.1.2
 [0.1.1]: https://github.com/kurmann/budget/releases/tag/v0.1.1

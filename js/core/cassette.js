@@ -13,10 +13,10 @@
 //
 // Nothing in the cassette depends on the time of saving: the same data gives the same bytes.
 
-import { FORM, SCHEMA, TABLES } from './schema.js';
-import { canonical, referencedAttachments, validateDoc } from './model.js';
-import { VERSION } from './version.js';
-import { readZip, writeZip } from './zip.js';
+import { FORM, SCHEMA, TABLES } from './schema.js?v=0.2.1';
+import { canonical, referencedAttachments, validateDoc } from './model.js?v=0.2.1';
+import { VERSION } from './version.js?v=0.2.1';
+import { readZip, writeZip } from './zip.js?v=0.2.1';
 
 export const EXTENSION = '.budget';
 // Written until 0.1.2; still opened.

@@ -1,6 +1,6 @@
 {
   "name": "budget",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Statische Web-App: Budget und Töpfe, die Daten bleiben als Datei auf dem eigenen Rechner.",

@@ -2,10 +2,10 @@
 // Returns HTML text; no DOM. The date of the report ("Stand") is the only "today" in it and
 // is never written into the cassette.
 
-import { RHYTHM_LABELS, summarize } from './budget.js';
-import { formatAmount } from './money.js';
-import { forecastRows, formatDate, goalStatus, journalRows, monthLabel, potBalance, yearOverview } from './pots.js';
-import { FIGURE_DEFS, balanceSeries, columnChart } from './figures.js';
+import { RHYTHM_LABELS, summarize } from './budget.js?v=0.2.1';
+import { formatAmount } from './money.js?v=0.2.1';
+import { forecastRows, formatDate, goalStatus, journalRows, monthLabel, potBalance, yearOverview } from './pots.js?v=0.2.1';
+import { FIGURE_DEFS, balanceSeries, columnChart } from './figures.js?v=0.2.1';
 
 export function esc(text) {
   return String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);

@@ -3,8 +3,8 @@
 // (a slightly wobbling line, see FIGURE_DEFS); the lettering stays outside so it remains readable.
 // Only presentation attributes are used, no inline styles (the page forbids them by policy).
 
-import { divRound } from './money.js';
-import { addMonths, forecastRows, journalRows } from './pots.js';
+import { divRound } from './money.js?v=0.2.1';
+import { addMonths, forecastRows, journalRows } from './pots.js?v=0.2.1';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 

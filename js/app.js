@@ -1,17 +1,17 @@
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // Nothing is kept in the browser except two settings without content: the view and the theme.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js';
-import { budgetCsv, journalCsv } from './core/csv.js';
-import { buildExample } from './core/example.js';
-import { canonical, emptyDoc, newId } from './core/model.js';
-import { formatAmount, parseAmount, toInput } from './core/money.js';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.2.1';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.2.1';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.2.1';
+import { buildExample } from './core/example.js?v=0.2.1';
+import { canonical, emptyDoc, newId } from './core/model.js?v=0.2.1';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.2.1';
 import {
   DEPOSIT_AREA, forecastRows, formatDate, journalFromPlan, journalRows, monthLabel, potBalance, suggestDeposits, yearOverview,
-} from './core/pots.js';
-import { esc, goalText, reportHtml } from './core/report.js';
-import { VERSION, VERSION_LABEL } from './core/version.js';
+} from './core/pots.js?v=0.2.1';
+import { esc, goalText, reportHtml } from './core/report.js?v=0.2.1';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.2.1';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
