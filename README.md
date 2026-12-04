@@ -8,7 +8,8 @@ Vorausplanung, Wunschliste und Jahresübersicht. Sie läuft ganz im Browser.
 Die Logik ist öffentlich, die Daten sind es nicht: Der ganze Bestand ist **eine Datei auf dem eigenen Gerät**, die
 Budgetkassette (`.budget`). Man öffnet sie in der App, arbeitet und speichert sie wieder. Es gibt keinen
 Server, kein Konto und keine Analyse; die App lädt nichts nach und schickt nichts weg. Im Browser bleibt nichts zurück
-ausser zwei Einstellungen ohne Inhalt (gewählte Ansicht, hell oder dunkel).
+ausser drei Einstellungen ohne Inhalt (gewählte Ansicht, hell oder dunkel, Entwurf an oder aus) und, nur wenn man den
+Entwurf einschaltet, einem Entwurf der Kassette, solange etwas ungespeichert ist.
 
 Dieses Repo enthält keine echten Daten. Das Beispiel ist frei erfunden.
 
@@ -51,6 +52,22 @@ ist, zeigt sein letzter Abgleich mit dem tatsächlichen Bestand. Das steht auch 
 - **Chrome, Edge:** «Speichern» schreibt nach einmaliger Erlaubnis in dieselbe Datei zurück (File System Access API).
 - **Safari, Firefox, Handy:** «Speichern» lädt die Datei neu herunter; man legt sie selbst an ihren Ort.
 
+Cmd-S (Ctrl-S) speichert, mit Umschalt «Speichern unter». Wo der Browser nicht zurückschreiben kann, steht bei
+ungespeicherten Änderungen ein Hinweis, und neben dem Titel steht, seit wann etwas ungespeichert ist.
+
+### Entwurf (wahlweise)
+
+Der Knopf «Entwurf: aus» in der Kopfzeile schaltet einen Notnagel ein: Solange etwas ungespeichert ist, hält die App
+dieselben Bytes, die «Speichern» schreiben würde, im Browser bereit (IndexedDB, eine Kassette ein Entwurf, nach einer
+kurzen Pause nach der letzten Änderung und sofort, wenn der Tab in den Hintergrund geht). Lädt man die Seite neu oder
+stürzt der Browser ab, bietet die Startansicht «Wiederherstellen» an. Beim Speichern, beim Verwerfen und beim
+Ausschalten wird der Entwurf gelöscht. Nichts geht ins Netz.
+
+Grenzen: Der Entwurf ist nicht verschlüsselt; er liegt unter der Adresse der App (`kurmann.github.io`), die sich
+alle Seiten dieses Kontos teilen. Safari löscht nach unserem Kenntnisstand den Speicher einer Seite, die man sieben Tage
+nicht besucht hat. Ein wiederhergestellter Entwurf ist nicht mit der Datei verbunden; «Speichern» fragt nach dem Ort.
+Der Entwurf ersetzt das Speichern nicht.
+
 Verlauf und Abgleich macht der Ort der Datei (ein git-Ordner, iCloud Drive, OneDrive), nicht die App.
 
 ### Rechenregeln
@@ -85,6 +102,7 @@ js/core/                    reine Logik ohne DOM, mit Tests
   schema.js  model.js               Form budget/1, kanonische Form, Prüfung
   zip.js  cassette.js               ZIP und Kassette lesen und schreiben
   dates.js                          weitere Daten einer Buchung («Bestellt: 03.05.2026»)
+  draft.js                          der wahlweise Entwurf (Datensatz und Speicher, ohne DOM)
   csv.js  report.js  figures.js     CSV, Bericht, Abbildungen
   example.js                        das erfundene Beispiel
 tools/                      Kassette aus JSON erzeugen, Kassette prüfen (Node)

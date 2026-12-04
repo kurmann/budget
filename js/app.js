@@ -1,10 +1,12 @@
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
-// Nothing is kept in the browser except two settings without content: the view and the theme.
+// Nothing is kept in the browser except three settings without content (the view, the theme, the draft on or off) and,
+// only if the user switches the draft on, a draft of the cassette while something is unsaved.
 
 import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.3.0';
 import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.3.0';
 import { budgetCsv, journalCsv } from './core/csv.js?v=0.3.0';
 import { datesToText, parseDates } from './core/dates.js?v=0.3.0';
+import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.3.0';
 import { buildExample } from './core/example.js?v=0.3.0';
 import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.3.0';
 import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.3.0';
@@ -27,15 +29,18 @@ const state = {
   fileName: null,
   handle: null,
   dirty: false,
+  dirtySince: null,
   problems: [],
+  drafts: [],
+  draftSavedAt: null,
+  draftError: null,
   view: 'budget',
   potId: null,
   areaFilter: null,
   report: { scope: 'all', pageBreak: true, date: today() },
 };
 
-function today() {
-  const now = new Date();
+function today(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
@@ -205,13 +210,21 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
 function change(mutate) {
   mutate(state.doc);
   state.doc = canonical(state.doc);
+  if (!state.dirty) state.dirtySince = new Date().toISOString();
   state.dirty = true;
   render();
+  scheduleDraft();
 }
 
-function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false }) {
-  Object.assign(state, { doc, attachments, fileName, handle, problems, dirty, potId: doc.pots[0]?.id ?? null, areaFilter: null });
+function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false, dirtySince = null }) {
+  const previous = state.doc;
+  Object.assign(state, {
+    doc, attachments, fileName, handle, problems, dirty, potId: doc.pots[0]?.id ?? null, areaFilter: null,
+    dirtySince: dirty ? dirtySince ?? new Date().toISOString() : null, draftSavedAt: null, draftError: null,
+  });
   state.report.scope = 'all';
+  // What was open is given up (the user said so in mayDiscard), so its draft goes with it.
+  if (previous && !(dirty && previous.id === doc.id)) removeDraft(previous.id);
   render();
 }
 
@@ -233,6 +246,83 @@ function defaultFileName() {
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
     .normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `${slug || 'budget'}${EXTENSION}`;
+}
+
+// ---------------------------------------------------------------- draft
+
+// Optional: while something is unsaved, the cassette is kept in IndexedDB (see core/draft.js). Off unless switched on.
+const draftStore = createDraftStore(idbBackend());
+const draftEnabled = () => settings.get('draft') === 'on';
+let draftTimer = null;
+let draftQueue = Promise.resolve();
+/** Drafts are written one after the other, so that a removal never overtakes a save. */
+const queueDraft = (job) => (draftQueue = draftQueue.then(job).catch((error) => console.error(error)));
+
+/** After a change: write the draft once the changes have paused for a moment. */
+function scheduleDraft() {
+  if (!draftEnabled()) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDraft, 1500);
+}
+
+function flushDraft() {
+  clearTimeout(draftTimer);
+  if (!draftEnabled() || !state.doc || !state.dirty) return draftQueue;
+  return queueDraft(async () => {
+    const { doc, attachments, fileName, dirtySince } = state;
+    if (!doc || !state.dirty) return;
+    try {
+      const record = await makeDraft(doc, attachments, { fileName, dirtySince });
+      // Saved or replaced while the draft was being made: it is no longer needed.
+      if (!state.dirty || state.doc?.id !== record.id) return;
+      await draftStore.save(record);
+      state.draftSavedAt = new Date().toISOString();
+      state.draftError = null;
+    } catch (error) {
+      state.draftError = `Der Entwurf liess sich nicht sichern: ${error.message ?? error}`;
+    }
+    updateChip();
+  });
+}
+
+function removeDraft(id) {
+  clearTimeout(draftTimer);
+  state.draftSavedAt = null;
+  if (draftEnabled()) queueDraft(() => draftStore.remove(id));
+}
+
+async function loadDrafts() {
+  try {
+    state.drafts = draftEnabled() ? await draftStore.list() : [];
+  } catch {
+    state.drafts = [];
+  }
+}
+
+// A hidden tab can be discarded, so the draft is written now and not after the pause.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushDraft();
+});
+window.addEventListener('pagehide', () => flushDraft());
+
+async function draftsDialog() {
+  await loadDrafts();
+  const on = draftEnabled();
+  openDialog(`<h2>Entwurf sichern</h2>
+    <div class="dialog-text">
+      <p>Ist der Entwurf an, hält die App die Kassette in diesem Browser bereit, solange etwas ungespeichert ist. Lädst du die Seite
+         neu, stürzt der Browser ab oder verwirft er den Tab, kannst du die Arbeit beim nächsten Start wiederherstellen. Sobald du
+         speicherst, ist der Entwurf gelöscht. Nichts wird gesendet.</p>
+      <p>Grenzen:</p>
+      <ul>
+        <li>Der Entwurf ist nicht verschlüsselt. Er liegt unter «${esc(location.host)}», und jede andere Seite unter dieser Adresse könnte ihn lesen.</li>
+        <li>Safari löscht den Speicher einer Seite nach meiner Kenntnis, wenn man sie sieben Tage nicht besucht. Der Entwurf ersetzt das Speichern nicht.</li>
+        <li>Ausschalten löscht alle Entwürfe. Ein wiederhergestellter Entwurf ist nicht mit der Datei verbunden: «Speichern» fragt nach dem Ort.</li>
+      </ul>
+      ${state.drafts.length ? `<div class="drafts"><h3>Entwürfe in diesem Browser</h3>${draftList()}</div>` : on ? '<p class="muted">Im Moment liegt kein Entwurf vor.</p>' : ''}
+    </div>
+    <div class="dialog-buttons"><button type="button" data-action="close-dialog">Schliessen</button>
+      <button type="button" id="draft-switch" data-action="draft-switch" class="${on ? 'danger' : 'primary'}">${on ? 'Ausschalten und Entwürfe löschen' : 'Einschalten'}</button></div>`, { wide: true });
 }
 
 // ---------------------------------------------------------------- open and save
@@ -295,7 +385,9 @@ async function save(saveAs) {
   const done = (name) => {
     state.fileName = name;
     state.dirty = false;
+    state.dirtySince = null;
     state.problems = [];
+    removeDraft(state.doc.id);
     render();
   };
   try {
@@ -400,14 +492,30 @@ function startView() {
     <h1>Budget</h1>
     <p>Ein Haushaltsbudget mit Einnahmen und Budgetposten, dazu Töpfe mit Journal, Vorausplanung und Wunschliste.</p>
     <p>Die App läuft ganz im Browser. Die Daten sind eine Datei auf deinem Gerät, die Budgetkassette: Du öffnest sie hier,
-       arbeitest und speicherst sie wieder. Im Browser bleibt nichts zurück, und nichts wird irgendwohin geschickt.</p>
+       arbeitest und speicherst sie wieder. Im Browser bleibt nichts zurück, ausser du schaltest oben den Entwurf ein, und nichts wird irgendwohin geschickt.</p>
     <div class="buttons">
       <button type="button" class="primary" data-action="open">Kassette öffnen</button>
       <button type="button" data-action="new">Neues Budget</button>
       <button type="button" data-action="example">Beispiel laden</button>
     </div>
     <div class="drop">Oder eine Datei auf «${EXTENSION}» hierher ziehen.</div>
+    ${state.drafts.length ? `<div class="drafts"><h2>Ungespeicherte Entwürfe</h2><p>Bei der letzten Sitzung war noch etwas ungespeichert. Der Entwurf liegt in diesem Browser.</p>${draftList()}</div>` : ''}
   </div>`;
+}
+
+/** Where the browser cannot write back into the file, say what "Speichern" does, as long as something is unsaved. */
+function saveNotice() {
+  if (!state.dirty || window.showSaveFilePicker) return '';
+  return `<p class="notice no-print">Ungespeichert. Dieser Browser kann nicht in die Datei zurückschreiben: «Speichern» (Cmd-S) lädt eine
+    neue Kopie herunter. Lege sie an den Platz der alten und ersetze sie.</p>`;
+}
+
+function draftList() {
+  return state.drafts
+    .map((draft) => `<div class="draft-row"><span>«${esc(draft.title)}»${draft.fileName ? ` (${esc(draft.fileName)})` : ''}, ungespeichert seit ${dayAndClock(draft.dirtySince)}</span>
+      <span class="buttons"><button type="button" class="small primary" data-action="restore-draft" data-id="${esc(draft.id)}">Wiederherstellen</button>
+      <button type="button" class="small danger" data-action="delete-draft" data-id="${esc(draft.id)}">Verwerfen</button></span></div>`)
+    .join('');
 }
 
 function problemsBanner() {
@@ -604,6 +712,30 @@ function updatePageStyle() {
   }`);
 }
 
+/** The state of saving next to the title; it also says since when something is unsaved and whether a draft is kept. */
+function updateChip() {
+  const chip = $('#save-state');
+  chip.hidden = !state.doc;
+  if (!state.doc) return;
+  let text = state.fileName ? `gespeichert: ${state.fileName}` : 'noch nicht gespeichert';
+  if (state.dirty) {
+    text = `ungespeichert seit ${clock(state.dirtySince)}`;
+    if (draftEnabled()) text += state.draftError ? ' · Entwurf nicht gesichert' : state.draftSavedAt ? ` · Entwurf gesichert ${clock(state.draftSavedAt)}` : '';
+  }
+  chip.textContent = text;
+  chip.title = state.draftError ?? '';
+  chip.className = `chip${state.dirty ? ' dirty' : ''}`;
+}
+
+/** "14:32" from an ISO time or a Date, in local time. */
+function clock(time) {
+  const date = new Date(time);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "04.12.2026 14:32" */
+const dayAndClock = (time) => `${formatDate(today(new Date(time)))} ${clock(time)}`;
+
 function render() {
   const has = Boolean(state.doc);
   $('#tabs').hidden = !has;
@@ -611,14 +743,12 @@ function render() {
   $('#save-as-button').disabled = !has;
   const title = $('#doc-title');
   title.hidden = !has;
-  const chip = $('#save-state');
-  chip.hidden = !has;
   if (has) {
     title.textContent = state.doc.title;
     title.title = 'Titel ändern';
-    chip.textContent = state.dirty ? 'ungespeichert' : state.fileName ? `gespeichert: ${state.fileName}` : 'noch nicht gespeichert';
-    chip.className = `chip${state.dirty ? ' dirty' : ''}`;
   }
+  updateChip();
+  $('#draft-button').textContent = `Entwurf: ${draftEnabled() ? 'an' : 'aus'}`;
   document.title = has ? `${state.dirty ? '• ' : ''}${state.doc.title} – Budget` : 'Budget';
   for (const tab of document.querySelectorAll('#tabs button')) {
     if (tab.dataset.view === state.view) tab.setAttribute('aria-current', 'page');
@@ -627,7 +757,7 @@ function render() {
   const scroll = window.scrollY;
   $('#main').innerHTML = !has
     ? startView()
-    : problemsBanner() + (state.view === 'pots' ? potsView() : state.view === 'report' ? reportView() : budgetView());
+    : problemsBanner() + saveNotice() + (state.view === 'pots' ? potsView() : state.view === 'report' ? reportView() : budgetView());
   window.scrollTo(0, scroll);
   updatePageStyle();
 }
@@ -992,6 +1122,52 @@ const actions = {
     if (!(await mayDiscard())) return;
     setDocument({ ...(await buildExample(sha256Hex)), dirty: false });
   },
+  drafts: draftsDialog,
+  async 'draft-switch'() {
+    if (draftEnabled()) {
+      clearTimeout(draftTimer);
+      await draftStore.clear().catch((error) => console.error(error));
+      settings.set('draft', 'off');
+      Object.assign(state, { drafts: [], draftSavedAt: null, draftError: null });
+    } else {
+      try {
+        await draftStore.list();
+      } catch (error) {
+        showMessage('Entwurf nicht möglich', ['Dieser Browser lässt den Speicher für Entwürfe nicht zu (etwa im privaten Fenster).', String(error.message ?? error)]);
+        return;
+      }
+      settings.set('draft', 'on');
+      if (!draftEnabled()) {
+        showMessage('Entwurf nicht möglich', ['Die Einstellung liess sich nicht merken; der Browser erlaubt keinen Speicher für diese Seite.']);
+        return;
+      }
+      flushDraft();
+    }
+    render();
+    await draftsDialog();
+  },
+  async 'restore-draft'({ id }) {
+    const record = state.drafts.find((draft) => draft.id === id);
+    if (!record || !(await mayDiscard())) return;
+    try {
+      const { doc, attachments, problems, fileName, dirtySince } = await openDraft(record);
+      closeDialog();
+      setDocument({ doc, attachments, fileName, problems, dirty: true, dirtySince });
+      flushDraft();
+      await loadDrafts();
+    } catch (error) {
+      showMessage('Entwurf nicht geöffnet', [error.message ?? String(error)], error.details?.slice(0, 20) ?? []);
+    }
+  },
+  async 'delete-draft'({ id }) {
+    const record = state.drafts.find((draft) => draft.id === id);
+    if (!record || !(await confirmDialog('Entwurf verwerfen', `Der Entwurf «${record.title}» wird gelöscht. Die ungespeicherten Änderungen darin sind dann weg.`, 'Verwerfen', { danger: true }))) return;
+    await draftStore.remove(id);
+    await loadDrafts();
+    render();
+    if (!state.doc) return;
+    await draftsDialog();
+  },
   theme() {
     const order = ['auto', 'light', 'dark'];
     applyTheme(order[(order.indexOf(settings.get('theme') ?? 'auto') + 1) % order.length]);
@@ -1082,6 +1258,13 @@ document.addEventListener('click', (event) => {
   });
 });
 
+// Cmd-S (Ctrl-S) saves; with Shift it is "Speichern unter". Without a cassette the browser keeps its own meaning.
+document.addEventListener('keydown', (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 's' || !state.doc) return;
+  event.preventDefault();
+  if (!dialog.open) save(event.shiftKey);
+});
+
 // Rows open their detail view with Enter or Space as well.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1126,4 +1309,5 @@ if (location.hash.startsWith('#beispiel')) {
 } else {
   render();
   document.documentElement.dataset.ready = 'true';
+  if (draftEnabled()) loadDrafts().then(() => { if (!state.doc) render(); });
 }
