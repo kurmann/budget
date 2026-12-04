@@ -1,19 +1,19 @@
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // Nothing is kept in the browser except two settings without content: the view and the theme.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.2.1';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.2.1';
-import { budgetCsv, journalCsv } from './core/csv.js?v=0.2.1';
-import { datesToText, parseDates } from './core/dates.js?v=0.2.1';
-import { buildExample } from './core/example.js?v=0.2.1';
-import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.2.1';
-import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.2.1';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.3.0';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.3.0';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.3.0';
+import { datesToText, parseDates } from './core/dates.js?v=0.3.0';
+import { buildExample } from './core/example.js?v=0.3.0';
+import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.3.0';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.3.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
-} from './core/pots.js?v=0.2.1';
-import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.2.1';
-import { VERSION, VERSION_LABEL } from './core/version.js?v=0.2.1';
+} from './core/pots.js?v=0.3.0';
+import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.3.0';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.3.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
@@ -509,7 +509,8 @@ function potsView() {
 
   return `${list}
     <section class="block clickable" tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-pot" data-id="${pot.id}">
-      <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2></div>
+      <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2>
+        <div class="buttons"><button type="button" data-action="edit-pot" data-id="${pot.id}" title="Name, Einzahlung und Saldoziel ändern, den Topf verschieben oder löschen">Topf ändern oder löschen</button></div></div>
       <div class="leads">
         ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
@@ -737,6 +738,8 @@ function potForm(id) {
             doc.pots = doc.pots.filter((pot) => pot.id !== id);
           });
           state.potId = state.doc.pots[0]?.id ?? null;
+          state.areaFilter = null;
+          if (state.report.scope === id) state.report.scope = 'all';
           render();
         }
       : null,
