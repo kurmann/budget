@@ -4,7 +4,10 @@
 
 import { RHYTHM_LABELS, summarize } from './budget.js?v=0.2.1';
 import { formatAmount } from './money.js?v=0.2.1';
-import { forecastRows, formatDate, goalStatus, journalRows, monthLabel, potBalance, yearOverview } from './pots.js?v=0.2.1';
+import { datesToText } from './dates.js?v=0.2.1';
+import {
+  areaOverview, forecastRows, formatDate, goalStatus, journalRows, lastReconciliation, monthLabel, potBalance, yearOverview,
+} from './pots.js?v=0.2.1';
 import { FIGURE_DEFS, balanceSeries, columnChart } from './figures.js?v=0.2.1';
 
 export function esc(text) {
@@ -25,6 +28,44 @@ function lead(label, rappenOrText) {
 
 function note(text) {
   return text ? `<small>${esc(text)}</small>` : '';
+}
+
+/** One line of small print under an entry: area, further dates, receipts. Nothing if there is nothing. */
+export function detailLine(entry, { area = true } = {}) {
+  const parts = [];
+  if (area && entry.area) parts.push(entry.area);
+  if (entry.dates?.length) parts.push(datesToText(entry.dates).split('\n').join(' · '));
+  if (entry.attachments?.length) parts.push(`Beleg: ${entry.attachments.map((attachment) => attachment.name || attachment.ext).join(', ')}`);
+  return parts.length ? `<small>${esc(parts.join(' · '))}</small>` : '';
+}
+
+export const TEXT_KINDS = { principle: 'Grundsatz', quote: 'Zitat', explanation: 'Erklärung', note: 'Hinweis' };
+
+/** A free text as a block: kind and title, paragraphs (separated by an empty line), source. `attributes` is for the app. */
+export function textBlock(entry, attributes = '') {
+  const paragraphs = entry.text
+    .split(/\n\s*\n/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => `<p>${esc(part).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+  return `<div class="text text-${entry.kind} keep"${attributes}>
+    <p class="text-head"><span class="kind">${TEXT_KINDS[entry.kind]}</span>${entry.title ? ` <b>${esc(entry.title)}</b>` : ''}</p>
+    ${paragraphs}${entry.source ? `<p class="source">— ${esc(entry.source)}</p>` : ''}</div>`;
+}
+
+function textsPart(texts) {
+  return texts.length ? `<h3>Grundsätze und Erklärungen</h3>${texts.map((entry) => textBlock(entry)).join('')}` : '';
+}
+
+/** What the report claims and what it does not: only the pots are kept up to date, the budget is a plan. */
+export function scopeNote(doc, scope) {
+  const pots = scope === 'all' || scope === 'budget' ? doc.pots : doc.pots.filter((pot) => pot.id === scope);
+  const kept = pots.length ? pots.map((pot) => pot.name).join(', ') : 'keiner';
+  const budget = 'Das Budget ist eine Planung, keine Buchhaltung: Es führt nicht alle Ein- und Ausgaben nach.';
+  const reconciled = 'Wie verlässlich ein Saldo ist, zeigt der letzte Abgleich mit dem tatsächlichen Bestand.';
+  if (scope === 'budget') return `Dieser Bericht erhebt keinen Anspruch auf Vollständigkeit. ${budget} Nachgeführt werden nur die Töpfe (${kept}).`;
+  return `Dieser Bericht erhebt keinen Anspruch auf Vollständigkeit. ${budget} Nachgeführt ${pots.length === 1 ? 'wird nur der Topf' : 'werden nur die Töpfe'}: ${kept}. ${reconciled}`;
 }
 
 function table(head, body, className = '') {
@@ -87,8 +128,19 @@ function budgetPart(doc, figure) {
           `${itemRows}<tr class="total"><td colspan="2">Total Budget</td>${num(summary.budgetTotal.week)}${num(summary.budgetTotal.month)}${num(summary.budgetTotal.year)}</tr>` +
           `<tr class="subtotal"><td colspan="2">Nicht verplant</td>${num(summary.unplanned.week)}${num(summary.unplanned.month)}${num(summary.unplanned.year)}</tr>`)
       : '<p class="empty">Keine Budgetposten erfasst.</p>'}
-    <p class="cap">Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12. Totale sind aus den genauen Jahresbeträgen gerechnet und erst dann gerundet.</p>
+    <p class="cap">Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12; jede Zeile ist auf den Rappen gerundet. Zwischentotale und Totale sind die Summe der gerundeten Zeilen, nur die Jahresspalte ist genau.</p>
+    ${textsPart((doc.texts ?? []).filter((entry) => entry.pot === ''))}
   </section>`;
+}
+
+/** Table of the areas of a pot: booked in and out, balance, planned (net). */
+export function areaTable(areas) {
+  return table(
+    '<th>Bereich</th><th class="num">Buchungen</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Saldo</th><th class="num">Geplant</th>',
+    areas
+      .map((row) => `<tr><td class="what">${row.area ? esc(row.area) : '<span class="muted">ohne Bereich</span>'}</td><td class="num">${row.count || ''}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance, { blank: true })}${num(row.planned, { blank: true })}</tr>`)
+      .join(''),
+  );
 }
 
 function potPart(doc, pot, currentMonth, figure) {
@@ -98,16 +150,18 @@ function potPart(doc, pot, currentMonth, figure) {
   const years = yearOverview(doc, pot.id);
   const balance = potBalance(doc, pot.id);
   const series = balanceSeries(doc, pot.id);
+  const areas = areaOverview(doc, pot.id);
+  const reconciled = lastReconciliation(doc, pot.id);
 
   const chart = series.length
     ? `<figure class="keep">${columnChart(series, { goal: pot.goal, ariaLabel: `Säulendiagramm: Saldo des Topfs ${pot.name} je Monat` })}<figcaption class="cap"><b>Abb. ${figure.next()}</b> Saldo am Ende jedes Monats, in Franken. Schraffiert: gebucht laut Journal, gestrichelt: Prognose laut Vorausplanung.${pot.goal !== null ? ' Die Strichpunktlinie ist das Saldoziel.' : ''}</figcaption></figure>`
     : '';
 
   const journalBody = journal
-    .map((row) => `<tr><td class="nowrap">${formatDate(row.date)}</td><td class="what">${esc(row.what)}${note(row.note)}</td><td>${esc(row.area)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}<td class="num">${row.attachments.length || ''}</td></tr>`)
+    .map((row) => `<tr><td class="nowrap">${formatDate(row.date)}</td><td class="what">${esc(row.what)}${note(row.note)}${detailLine(row, { area: false })}</td><td>${esc(row.area)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}<td class="num">${row.attachments.length || ''}</td></tr>`)
     .join('');
   const planBody = forecast.rows
-    .map((row) => `<tr><td class="bx">[ ]</td><td class="nowrap">${monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${note(row.note)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}</tr>`)
+    .map((row) => `<tr><td class="bx">[ ]</td><td class="nowrap">${monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${note(row.note)}${detailLine(row)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}</tr>`)
     .join('');
 
   return `<section class="report-part">
@@ -117,9 +171,14 @@ function potPart(doc, pot, currentMonth, figure) {
       ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
       ${lead('Saldo laut Journal', balance)}
       ${lead('Saldoziel erreicht', goalText(doc, pot, currentMonth))}
+      ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
     </div>
+    ${textsPart((doc.texts ?? []).filter((entry) => entry.pot === pot.id))}
     ${balance < 0 ? '<p class="keep"><b>Der Saldo ist negativ:</b> Der Topf ist im Moment überzogen.</p>' : ''}
     ${chart}
+    ${areas.length > 1
+      ? `<div class="keep"><h3>Bereiche <small>Journal und Planung nach Bereich</small></h3>${areaTable(areas)}</div>`
+      : ''}
     <h3>Journal</h3>
     ${journal.length
       ? table('<th>Datum</th><th>Was</th><th>Bereich</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Saldo</th><th class="num">Belege</th>', journalBody)
@@ -134,7 +193,7 @@ function potPart(doc, pot, currentMonth, figure) {
       <h3>Wunschliste <small>noch ohne Termin</small></h3>
       ${wishes.length
         ? table('<th>Was</th><th class="num">Schätzung</th><th>Stand</th>',
-            wishes.map((wish) => `<tr><td class="what">${esc(wish.what)}${note(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td></tr>`).join(''))
+            wishes.map((wish) => `<tr><td class="what">${esc(wish.what)}${note(wish.note)}${detailLine(wish)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td></tr>`).join(''))
         : '<p class="empty">Keine Wünsche.</p>'}
     </div>
     <div class="keep">
@@ -174,6 +233,7 @@ export function reportHtml(doc, { scope = 'all', date, pageBreak = true }) {
         <dt>Beträge:</dt><dd>in ${esc(doc.currency)}</dd>
       </dl>
     </header>
+    <p class="scope-note keep">${esc(scopeNote(doc, scope))}</p>
     ${parts.join('')}
   </article>`;
 }

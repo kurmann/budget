@@ -1,6 +1,6 @@
 // The document held in memory, its canonical form and its validation.
 
-import { FORM, SCHEMA, TABLES, validate } from './schema.js?v=0.2.1';
+import { FORM, OMIT_WHEN_EMPTY, SCHEMA, TABLES, validate } from './schema.js?v=0.2.1';
 import { groupNames } from './budget.js?v=0.2.1';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -27,7 +27,7 @@ export function newUlid(now = Date.now()) {
 }
 
 export function emptyDoc(title = 'Budget') {
-  return { form: FORM, id: newUlid(), title, currency: 'CHF', income: [], items: [], pots: [], journal: [], plan: [], wishes: [] };
+  return { form: FORM, id: newUlid(), title, currency: 'CHF', income: [], items: [], pots: [], journal: [], plan: [], wishes: [], texts: [] };
 }
 
 function stableSort(entries, compare) {
@@ -41,17 +41,18 @@ function byText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+const isEmpty = (value) => value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+
 /** Keys in the order of the schema, so that the same data always gives the same bytes. */
 function ordered(table, entry) {
   const schema = SCHEMA.$defs[table];
   const result = {};
   for (const key of Object.keys(schema.properties)) {
     if (!(key in entry)) continue;
-    if (key === 'origin' && !entry.origin) continue;
-    result[key] =
-      key === 'attachments'
-        ? entry.attachments.map(({ sha256, ext, name }) => ({ sha256, ext, name }))
-        : entry[key];
+    if (OMIT_WHEN_EMPTY[table]?.includes(key) && isEmpty(entry[key])) continue;
+    if (key === 'attachments') result[key] = entry.attachments.map(({ sha256, ext, name }) => ({ sha256, ext, name }));
+    else if (key === 'dates') result[key] = entry.dates.map(({ label, date }) => ({ label, date }));
+    else result[key] = entry[key];
   }
   return result;
 }
@@ -61,6 +62,7 @@ function ordered(table, entry) {
  * - income, pots, wishes: order as arranged in the app (wishes grouped by pot)
  * - items: grouped, groups in order of first appearance
  * - journal: by pot, then date; plan: by pot, then month; ties keep their order
+ * - texts: those of the whole budget first, then by pot
  */
 export function canonical(doc) {
   const potIndex = new Map(doc.pots.map((pot, index) => [pot.id, index]));
@@ -73,6 +75,7 @@ export function canonical(doc) {
     journal: stableSort(doc.journal, (a, b) => byPot(a, b) || byText(a.date, b.date)),
     plan: stableSort(doc.plan, (a, b) => byPot(a, b) || byText(a.month, b.month)),
     wishes: stableSort(doc.wishes, byPot),
+    texts: stableSort(doc.texts ?? [], (a, b) => (a.pot === '' ? -1 : potIndex.get(a.pot) ?? Infinity) - (b.pot === '' ? -1 : potIndex.get(b.pot) ?? Infinity)),
   };
   const result = { form: doc.form, id: doc.id, title: doc.title, currency: doc.currency };
   for (const table of TABLES) result[table] = sorted[table].map((entry) => ordered(table, entry));
@@ -81,9 +84,9 @@ export function canonical(doc) {
 
 /** Messages for everything that does not fit the schema or does not fit together. Empty if valid. */
 export function validateDoc(doc) {
-  const { income, items, pots, journal, plan, wishes, ...head } = doc;
+  const { income, items, pots, journal, plan, wishes, texts, ...head } = doc;
   const errors = validate(SCHEMA, head, 'budget.json');
-  const tables = { income, items, pots, journal, plan, wishes };
+  const tables = { income, items, pots, journal, plan, wishes, texts };
   const ids = new Set();
   for (const table of TABLES) {
     if (!Array.isArray(tables[table])) {
@@ -101,19 +104,24 @@ export function validateDoc(doc) {
   }
   if (errors.length) return errors;
   const potIds = new Set(pots.map((pot) => pot.id));
-  for (const table of ['journal', 'plan', 'wishes']) {
+  for (const table of ['journal', 'plan', 'wishes', 'texts']) {
     tables[table].forEach((entry, index) => {
-      if (!potIds.has(entry.pot)) errors.push(`${table}.jsonl Zeile ${index + 1}: Topf «${entry.pot}» gibt es nicht`);
+      if (entry.pot !== '' && !potIds.has(entry.pot)) errors.push(`${table}.jsonl Zeile ${index + 1}: Topf «${entry.pot}» gibt es nicht`);
     });
   }
   return errors;
 }
 
-/** Checksums of all attachments referenced from the journal. */
+/** Tables whose entries can carry attachments. */
+export const ATTACHMENT_TABLES = ['journal', 'plan', 'wishes'];
+
+/** Checksums of all attachments referenced from the journal, the plan and the wishes. */
 export function referencedAttachments(doc) {
   const refs = new Map();
-  for (const entry of doc.journal) {
-    for (const attachment of entry.attachments) refs.set(attachment.sha256, attachment.ext);
+  for (const table of ATTACHMENT_TABLES) {
+    for (const entry of doc[table] ?? []) {
+      for (const attachment of entry.attachments ?? []) refs.set(attachment.sha256, attachment.ext);
+    }
   }
   return refs;
 }

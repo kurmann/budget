@@ -7,8 +7,8 @@
 //   - Amounts: a whole number is taken as Rappen (170000), a string as francs ("1'700.00" or "1700").
 //   - Missing "id" of an entry: a fixed one is derived from the position (e.g. "journal-0007").
 //     Give your own ids if the entries are to keep them when the list changes.
-//   - Missing optional values get their defaults (note "", in/out 0, goal null, attachments [] ...).
-//   - Attachments of a journal entry: [{ "path": "belege/quittung.pdf" }], relative to the JSON file;
+//   - Missing optional values get their defaults (note "", in/out 0, goal null, attachments [] ...; texts: kind "note", pot "" for the whole budget).
+//   - Attachments of a journal entry, a planned entry or a wish: [{ "path": "belege/quittung.pdf" }], relative to the JSON file;
 //     checksum, extension and name are taken from the file.
 //   - Missing top-level "id": a new ULID is generated (then two runs do not give the same bytes).
 //
@@ -32,7 +32,11 @@ const DEFAULTS = {
   journal: { area: '', in: 0, out: 0, note: '', attachments: [] },
   plan: { in: 0, out: 0, open: false, deposit: false, note: '' },
   wishes: { estimate: null, status: '', note: '' },
+  texts: { pot: '', kind: 'note', title: '', text: '', source: '' },
 };
+
+// Tables whose entries may carry attachments given as files.
+const WITH_ATTACHMENT_FILES = ['journal', 'plan', 'wishes'];
 
 function toRappen(value, where) {
   if (value === null || Number.isInteger(value)) return value;
@@ -72,7 +76,7 @@ export async function buildCassette(input, baseDir = '.') {
       for (const key of AMOUNT_KEYS) {
         if (key in entry) entry[key] = toRappen(entry[key], `${where}.${key}`);
       }
-      if (table === 'journal') {
+      if (WITH_ATTACHMENT_FILES.includes(table) && entry.attachments) {
         entry.attachments = await Promise.all(
           entry.attachments.map(async (attachment) => {
             if (!attachment.path) return attachment;

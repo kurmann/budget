@@ -13,7 +13,7 @@
 //
 // Nothing in the cassette depends on the time of saving: the same data gives the same bytes.
 
-import { FORM, SCHEMA, TABLES } from './schema.js?v=0.2.1';
+import { FORM, OPTIONAL_TABLES, SCHEMA, TABLES } from './schema.js?v=0.2.1';
 import { canonical, referencedAttachments, validateDoc } from './model.js?v=0.2.1';
 import { VERSION } from './version.js?v=0.2.1';
 import { readZip, writeZip } from './zip.js?v=0.2.1';
@@ -52,11 +52,12 @@ function readme(attachmentCount) {
     attachmentCount === 0
       ? '- `data/attachments/` – fehlt, weil diese Kassette keine Anhänge trägt.'
       : `- \`data/attachments/\` – ${attachmentCount} ${attachmentCount === 1 ? 'Anhang' : 'Anhänge'} (Belege). ` +
-        'Jede Datei heisst nach der SHA-256-Prüfsumme ihres Inhalts; die Buchungen in `journal.jsonl` verweisen über diese Prüfsumme darauf.';
+        'Jede Datei heisst nach der SHA-256-Prüfsumme ihres Inhalts; Buchungen, geplante Einträge und Wünsche verweisen über diese Prüfsumme darauf.';
   return `# Budgetkassette
 
 Diese Datei ist eine Budgetkassette: ein Haushaltsbudget mit Einnahmen und Budgetposten und beliebig vielen
-Töpfen, je mit Journal, Vorausplanung und Wunschliste. Geschrieben hat sie die Web-App «Budget». Die App läuft
+Töpfen, je mit Journal, Vorausplanung, Wunschliste und freien Texten. Das Budget ist eine Planung und keine Buchhaltung;
+nachgeführt werden nur die Töpfe. Geschrieben hat sie die Web-App «Budget». Die App läuft
 im Browser und speichert nichts; diese Datei ist der ganze Bestand.
 
 Eine Kassette ist ein Ordner nach BagIt (RFC 8493), hier als ZIP verpackt. Sie lässt sich mit jedem ZIP-Programm
@@ -83,6 +84,7 @@ Die Daten:
 - \`data/journal.jsonl\` – die Buchungen aller Töpfe.
 - \`data/plan.jsonl\` – die Vorausplanung aller Töpfe.
 - \`data/wishes.jsonl\` – die Wunschlisten aller Töpfe.
+- \`data/texts.jsonl\` – freie Texte: Grundsätze, Zitate, Erklärungen und Hinweise zum Budget oder zu einem Topf.
 ${attachments}
 
 ## Übersicht der Daten
@@ -114,8 +116,8 @@ export async function writeCassette(doc, attachments = new Map()) {
   const errors = validateDoc(doc);
   if (errors.length) throw new CassetteError('invalid-data', 'Die Daten passen nicht zum Schema.', errors);
   const data = canonical(doc);
-  const { income, items, pots, journal, plan, wishes, ...head } = data;
-  const tables = { income, items, pots, journal, plan, wishes };
+  const { income, items, pots, journal, plan, wishes, texts, ...head } = data;
+  const tables = { income, items, pots, journal, plan, wishes, texts };
 
   const payload = [
     ['data/budget.json', `${JSON.stringify(head, null, 2)}\n`],
@@ -274,7 +276,7 @@ export async function readCassette(bytes) {
     const name = `data/${table}.jsonl`;
     doc[table] = [];
     if (!files.has(name)) {
-      problems.push(`${name} fehlt und gilt als leer.`);
+      if (!OPTIONAL_TABLES.includes(table)) problems.push(`${name} fehlt und gilt als leer.`);
       continue;
     }
     textOf(name)

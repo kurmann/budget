@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { divRound, formatAmount, parseAmount, toInput } from '../js/core/money.js';
 import { convert, summarize } from '../js/core/budget.js';
 import {
-  addMonths, forecastRows, goalStatus, journalFromPlan, journalRows, monthLabel, potBalance, suggestDeposits, yearOverview,
+  RECONCILE_AREA, addMonths, areaOverview, balanceAt, forecastRows, goalStatus, journalFromPlan, journalRows, lastReconciliation,
+  monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from '../js/core/pots.js';
+import { datesToText, parseDates, parseDay } from '../js/core/dates.js';
 import { exampleCassette } from '../js/core/example.js';
 import { budgetCsv, journalCsv, toCsv } from '../js/core/csv.js';
 
@@ -43,11 +45,32 @@ test('Budget: Zwischentotale, Total und «Nicht verplant»', () => {
   assert.equal(summary.incomeTotal.month, 650000);
   const haushalt = summary.groups[1];
   assert.equal(haushalt.total.year, 25000 * 52 + 5000 * 52 + 15000 * 12);
-  assert.equal(haushalt.total.month, divRound(haushalt.total.year, 12));
+  assert.equal(haushalt.total.month, haushalt.items.reduce((sum, item) => sum + item.values.month, 0));
   const budgetYear = summary.groups.reduce((sum, group) => sum + group.total.year, 0);
   assert.equal(summary.budgetTotal.year, budgetYear);
   assert.equal(summary.unplanned.year, 7800000 - budgetYear);
-  assert.equal(summary.unplanned.month, divRound(7800000 - budgetYear, 12));
+  assert.equal(summary.unplanned.month, summary.incomeTotal.month - summary.budgetTotal.month);
+});
+
+test('Budget: jede Spalte geht auf, auch wenn ein Total genau auf einen halben Rappen fällt', () => {
+  // Two rows of 6000.06 per year: each is 500.005 per month and shown as 500.01. Together they are exactly 1000.01 per month
+  // (12000.12 / 12), but the two shown rows add up to 1000.02. The total has to say what the rows above it say.
+  const doc = {
+    income: [{ id: 'i', name: 'Lohn', amount: 1200001, rhythm: 'year', note: '' }],
+    items: [
+      { id: 'a', group: 'G', name: 'A', amount: 600006, rhythm: 'year', note: '' },
+      { id: 'b', group: 'G', name: 'B', amount: 600006, rhythm: 'year', note: '' },
+    ],
+  };
+  const summary = summarize(doc);
+  assert.deepEqual(summary.groups[0].items.map((item) => item.values.month), [50001, 50001]);
+  assert.equal(summary.groups[0].total.month, 100002, 'Summe der angezeigten Zeilen, nicht 100001');
+  assert.equal(summary.budgetTotal.month, 100002);
+  assert.equal(summary.budgetTotal.year, 1200012, 'die Jahresspalte ist genau');
+  assert.equal(summary.incomeTotal.month, 100000);
+  assert.equal(summary.unplanned.month, 100000 - 100002, 'Einnahmen minus Budget, wie angezeigt');
+  assert.equal(summary.unplanned.week, summary.incomeTotal.week - summary.budgetTotal.week);
+  assert.equal(summary.unplanned.year, 1200001 - 1200012);
 });
 
 test('Monate', () => {
@@ -117,6 +140,81 @@ test('Geplantes ins Journal übernehmen', () => {
   assert.equal(journalFromPlan(doc.plan[4], '2027-02-10').out, 35000);
 });
 
+test('Geplantes ins Journal: Bereich, weitere Daten und Belege gehen mit', () => {
+  const doc = example();
+  const staubsauger = doc.plan.find((entry) => entry.id === 'p-005');
+  const attachment = { sha256: 'a'.repeat(64), ext: 'pdf', name: 'offerte.pdf' };
+  const booked = journalFromPlan({ ...staubsauger, attachments: [attachment] }, '2027-02-10');
+  assert.equal(booked.area, 'Geräte');
+  assert.deepEqual(booked.dates, [{ label: 'Angebot gültig bis', date: '2027-01-31' }]);
+  assert.deepEqual(booked.attachments, [attachment]);
+  assert.notEqual(booked.attachments[0], attachment, 'eine Kopie, kein gemeinsames Objekt');
+  assert.equal('dates' in journalFromPlan(doc.plan[0], '2026-12-01'), false);
+});
+
+test('Abgleich: die Differenz zum tatsächlichen Stand wird gebucht', () => {
+  const doc = example();
+  // Ferien: 400 + 400 - 300 = 500.00 laut Journal.
+  assert.equal(balanceAt(doc, 'pot-ferien', '2026-11-30'), 50000);
+  assert.equal(balanceAt(doc, 'pot-ferien', '2026-11-19'), 80000, 'der Stand an einem früheren Tag');
+
+  const less = reconcile(doc, 'pot-ferien', 22035, '2026-12-04');
+  assert.deepEqual([less.expected, less.counted, less.difference], [50000, 22035, -27965]);
+  assert.deepEqual(less.entry, {
+    pot: 'pot-ferien', date: '2026-12-04', what: 'Abgleich', area: RECONCILE_AREA, in: 0, out: 27965, note: '', attachments: [],
+  });
+  const more = reconcile(doc, 'pot-ferien', 52000, '2026-12-04', { what: 'Münzen gefunden', note: 'im Sofa' });
+  assert.deepEqual([more.entry.in, more.entry.out, more.entry.what, more.entry.note], [2000, 0, 'Münzen gefunden', 'im Sofa']);
+  assert.deepEqual([reconcile(doc, 'pot-ferien', 50000, '2026-12-04').entry.in, reconcile(doc, 'pot-ferien', 50000, '2026-12-04').entry.out], [0, 0]);
+
+  // Booked, the balance is what was counted.
+  doc.journal.push({ id: 'j-abgleich', ...less.entry });
+  assert.equal(potBalance(doc, 'pot-ferien'), 22035);
+  assert.deepEqual(lastReconciliation(doc, 'pot-ferien'), { date: '2026-12-04', balance: 22035 });
+  assert.equal(lastReconciliation(doc, 'pot-anschaffungen'), null);
+  // The reconciliation of the example (without difference, on 30 November) is the one before.
+  assert.equal(journalRows(doc, 'pot-ferien').filter((row) => row.area === RECONCILE_AREA).length, 2);
+});
+
+test('Abgleich: spätere Buchungen bleiben unberührt', () => {
+  const doc = example();
+  doc.journal.push({ id: 'j-spaet', pot: 'pot-ferien', date: '2027-01-10', what: 'Buchung in der Zukunft', area: '', in: 0, out: 10000, note: '', attachments: [] });
+  const result = reconcile(doc, 'pot-ferien', 40000, '2026-12-04');
+  assert.equal(result.expected, 50000, 'ohne die spätere Buchung');
+  doc.journal.push({ id: 'j-abgleich', ...result.entry });
+  const rows = journalRows(doc, 'pot-ferien');
+  assert.equal(rows.find((row) => row.id === 'j-abgleich').balance, 40000);
+  assert.equal(rows[rows.length - 1].balance, 30000);
+});
+
+test('Bereiche: Journal und Planung nach Bereich, grösste Ausgabe zuerst', () => {
+  const doc = example();
+  doc.journal.push({ id: 'j-ohne', pot: 'pot-anschaffungen', date: '2026-11-20', what: 'Kleinkram', area: '', in: 0, out: 500, note: '', attachments: [] });
+  const rows = areaOverview(doc, 'pot-anschaffungen');
+  assert.deepEqual(rows.map((row) => row.area), ['Geräte', 'Möbel', 'Haushalt', '', 'Einzahlung']);
+  assert.deepEqual(rows[0], { area: 'Geräte', count: 1, in: 0, out: 129000, balance: -129000, plannedCount: 1, planned: -35000 });
+  assert.deepEqual(rows[4], { area: 'Einzahlung', count: 5, in: 150000, out: 0, balance: 150000, plannedCount: 0, planned: 0 });
+  const total = rows.reduce((sum, row) => sum + row.balance, 0);
+  assert.equal(total, potBalance(doc, 'pot-anschaffungen'), 'die Bereiche ergeben zusammen den Saldo');
+  assert.deepEqual(areaOverview(doc, 'kein-topf'), []);
+});
+
+test('Weitere Daten: Zeilen «Bezeichnung: Datum»', () => {
+  assert.equal(parseDay('03.05.2026'), '2026-05-03');
+  assert.equal(parseDay('3.5.2026'), '2026-05-03');
+  assert.equal(parseDay('2026-05-03'), '2026-05-03');
+  assert.equal(parseDay('31.02.2026'), null);
+  assert.equal(parseDay('morgen'), null);
+  assert.deepEqual(parseDates('Bestellt: 03.05.2026\n\n  Geliefert : 2026-05-10 \n').dates, [
+    { label: 'Bestellt', date: '2026-05-03' }, { label: 'Geliefert', date: '2026-05-10' },
+  ]);
+  assert.deepEqual(parseDates('').dates, []);
+  assert.match(parseDates('Bestellt: 03.05.2026\nirgendwann').error, /Zeile 2/);
+  assert.match(parseDates(': 03.05.2026').error, /Zeile 1/);
+  assert.equal(datesToText([{ label: 'Bestellt', date: '2026-05-03' }]), 'Bestellt: 03.05.2026');
+  assert.equal(parseDates(datesToText(example().journal[5].dates)).dates.length, 3);
+});
+
 test('Jahresübersicht', () => {
   const doc = example();
   assert.deepEqual(yearOverview(doc, 'pot-anschaffungen'), [{ year: '2026', in: 150000, out: 171000, balance: -21000 }]);
@@ -133,6 +231,6 @@ test('CSV: Semikolon, BOM, CRLF, Anführungszeichen, keine Formeln', () => {
   assert.ok(budget.includes('Einnahmen;Nettolohn;6000.00;pro Monat;1384.62;6000.00;72000.00;\r\n'));
   assert.ok(budget.includes("Wohnen;Miete;1800.00;pro Monat;415.38;1800.00;21600.00;'=SUMME(A1)\r\n"));
   const journal = journalCsv(doc, 'pot-anschaffungen').split('\r\n');
-  assert.equal(journal[0], '﻿Datum;Was;Bereich;Ein;Aus;Saldo;Belege;Notiz');
-  assert.equal(journal[6], '17.10.2026;Waschmaschine;Geräte;;1290.00;-330.00;;ersetzt das alte Gerät');
+  assert.equal(journal[0], '﻿Datum;Was;Bereich;Ein;Aus;Saldo;Belege;Notiz;Weitere Daten');
+  assert.equal(journal[6], '17.10.2026;Waschmaschine;Geräte;;1290.00;-330.00;;ersetzt das alte Gerät;Bestellt: 05.10.2026 · Geliefert: 17.10.2026 · Garantie bis: 17.10.2028');
 });

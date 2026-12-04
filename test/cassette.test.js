@@ -222,3 +222,109 @@ test('Version: eine Quelle, index.html und package.json tragen denselben Wert', 
   const entries = await readZip(await writeCassette(doc, attachments));
   assert.match(decoder.decode(entries.find((entry) => entry.name === 'budget/bag-info.txt').data), new RegExp(`^Producer: Budget \\(Web-App\\) ${VERSION}$`, 'm'));
 });
+
+test('Kompatibilität: eine Kassette von 0.2.1 (ohne texts.jsonl) öffnet ohne Meldung und bleibt gleich', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const old = new Uint8Array(await readFile(new URL('./fixtures/v0.2.1.budget', import.meta.url)));
+  const names = (await readZip(old)).map((entry) => entry.name);
+  assert.ok(!names.includes('budget/data/texts.jsonl'), 'die Fixture stammt aus der Zeit vor den Texten');
+  const read = await readCassette(old);
+  assert.deepEqual(read.problems, []);
+  assert.deepEqual(read.doc.texts, []);
+  assert.equal(read.doc.journal.length, 11);
+  // Same data as today's example, minus what 0.3 added to it.
+  const { doc: example } = await buildExample(sha256Hex);
+  assert.deepEqual(read.doc.journal.filter((entry) => entry.id !== 'j-104').map(({ dates, ...entry }) => entry), example.journal.filter((entry) => entry.id !== 'j-104').map(({ dates, ...entry }) => entry));
+  // Saved again, it is a cassette of today with an empty texts.jsonl, and reads back the same.
+  const again = await readCassette(await writeCassette(read.doc, read.attachments));
+  assert.deepEqual(again.problems, []);
+  assert.deepEqual(again.doc, read.doc);
+  // Nothing new appears in the lines as long as nothing new is used.
+  const lines = decoder.decode((await readZip(await writeCassette(read.doc, read.attachments))).find((entry) => entry.name === 'budget/data/plan.jsonl').data);
+  assert.doesNotMatch(lines, /"area"|"dates"|"attachments"/);
+});
+
+test('Texte: Zeilen, Reihenfolge (Budget zuerst, dann nach Topf), Prüfung des Topfs', async () => {
+  const { doc, attachments } = await buildExample(sha256Hex);
+  assert.deepEqual(doc.texts.map((entry) => entry.id), ['t-001', 't-002', 't-003']);
+  const bytes = await writeCassette(doc, attachments);
+  const entries = await readZip(bytes);
+  const lines = decoder.decode(entries.find((entry) => entry.name === 'budget/data/texts.jsonl').data).trimEnd().split('\n');
+  assert.equal(lines.length, 3);
+  assert.deepEqual(Object.keys(JSON.parse(lines[0])), ['id', 'pot', 'kind', 'title', 'text', 'source']);
+  assert.equal(JSON.parse(lines[0]).pot, '', 'leer: das ganze Budget');
+  assert.deepEqual((await readCassette(bytes)).doc.texts, doc.texts);
+
+  const shuffled = structuredClone(doc);
+  shuffled.texts.reverse();
+  assert.deepEqual(canonical(shuffled).texts.map((entry) => entry.pot), ['', '', 'pot-anschaffungen']);
+
+  shuffled.texts[0].pot = 'pot-fehlt';
+  assert.match(validateDoc(shuffled).join(), /texts\.jsonl Zeile 1: Topf «pot-fehlt» gibt es nicht/);
+  shuffled.texts[0].pot = '';
+  shuffled.texts[0].kind = 'gedicht';
+  assert.match(validateDoc(shuffled).join(), /erlaubt sind principle, quote, explanation, note/);
+});
+
+test('Neue Felder: Bereich, weitere Daten und Belege an Plan und Wunsch; leere Felder stehen nicht in der Zeile', async () => {
+  const { doc, attachments } = await buildExample(sha256Hex);
+  const offer = new Uint8Array([1, 2, 3, 4]);
+  const sha = await sha256Hex(offer);
+  const wish = doc.wishes[0];
+  wish.attachments = [{ sha256: sha, ext: 'pdf', name: 'offerte.pdf' }];
+  wish.dates = [{ label: 'Angebot gültig bis', date: '2027-02-28' }];
+  attachments.set(sha, offer);
+  const plain = doc.wishes[1];
+  plain.attachments = [];
+  plain.dates = [];
+  plain.area = '';
+
+  const bytes = await writeCassette(doc, attachments);
+  const read = await readCassette(bytes);
+  assert.deepEqual(read.problems, []);
+  assert.deepEqual(read.attachments.get(sha), offer, 'der Beleg am Wunsch liegt in der Kassette');
+  assert.deepEqual(read.doc.wishes[0].attachments, wish.attachments);
+  const [first, second] = decoder.decode((await readZip(bytes)).find((entry) => entry.name === 'budget/data/wishes.jsonl').data).trimEnd().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(Object.keys(first), ['id', 'pot', 'what', 'estimate', 'status', 'note', 'area', 'dates', 'attachments']);
+  assert.deepEqual(Object.keys(second), ['id', 'pot', 'what', 'estimate', 'status', 'note']);
+
+  // A receipt that no entry refers to any longer is not written.
+  wish.attachments = [];
+  const without = await readCassette(await writeCassette(doc, attachments));
+  assert.equal(without.attachments.size, 1, 'nur der Beleg der Waschmaschine');
+  // A receipt that is missing is reported, whichever table refers to it.
+  doc.plan[0].attachments = [{ sha256: 'b'.repeat(64), ext: 'png', name: 'fehlt.png' }];
+  await assert.rejects(writeCassette(doc, attachments), /Anhang b+\.png fehlt/);
+  // A date that is not a date is refused.
+  doc.plan[0].attachments = [];
+  doc.plan[0].dates = [{ label: 'x', date: '3.5.2026' }];
+  assert.match(validateDoc(doc).join(), /plan\.jsonl Zeile 1.*dates/);
+});
+
+test('Werkzeug: Kassette aus JSON mit Texten, Bereich, Daten und Beleg an einem Wunsch', async () => {
+  const { buildCassette } = await import('../tools/make-cassette.mjs');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'budget-test-'));
+  try {
+    await writeFile(path.join(dir, 'offerte.pdf'), 'PDF-Platzhalter');
+    const input = {
+      id: '01BEISP1ELTEXTE00000000000',
+      pots: [{ id: 'topf-a', name: 'Topf A' }],
+      texts: [{ title: 'Regel', text: 'Zuerst sparen.' }, { pot: 'topf-a', kind: 'quote', text: 'Wenig, aber regelmässig.', source: 'erfunden' }],
+      plan: [{ pot: 'topf-a', month: '2027-01', what: 'Sessel', out: '450.00', area: 'Möbel', dates: [{ label: 'Lieferung', date: '2027-01-20' }] }],
+      wishes: [{ pot: 'topf-a', what: 'Lampe', attachments: [{ path: 'offerte.pdf' }] }],
+    };
+    const bytes = await buildCassette(input, dir);
+    const { doc, attachments, problems } = await readCassette(bytes);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(doc.texts.map((entry) => [entry.pot, entry.kind]), [['', 'note'], ['topf-a', 'quote']]);
+    assert.deepEqual([doc.plan[0].out, doc.plan[0].area], [45000, 'Möbel']);
+    assert.equal(doc.wishes[0].attachments[0].name, 'offerte.pdf');
+    assert.equal(attachments.size, 1);
+    assert.deepEqual(await buildCassette(input, dir), bytes, 'gleiche Eingabe, gleiche Bytes');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

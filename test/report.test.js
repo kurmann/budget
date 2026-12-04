@@ -53,3 +53,40 @@ test('Bericht: Umfang, Stand, Abbildungen nummeriert, Text maskiert', () => {
   assert.match(budget, /Total Budget/);
   assert.doesNotMatch(budget, /Journal/);
 });
+
+test('Bericht: kein Anspruch auf Vollständigkeit, nachgeführte Töpfe, letzter Abgleich', () => {
+  const doc = example();
+  const all = reportHtml(doc, { scope: 'all', date: '2026-12-04', pageBreak: true });
+  assert.match(all, /class="scope-note keep">Dieser Bericht erhebt keinen Anspruch auf Vollständigkeit\. Das Budget ist eine Planung, keine Buchhaltung/);
+  assert.match(all, /Nachgeführt werden nur die Töpfe: Anschaffungen, Ferien\./);
+  assert.match(all, /Letzter Abgleich<\/span><i><\/i><b>30\.11\.2026, Saldo 500\.00<\/b>/);
+  assert.match(all, /Letzter Abgleich<\/span><i><\/i><b>noch nie abgeglichen<\/b>/);
+  const pot = reportHtml(doc, { scope: 'pot-ferien', date: '2026-12-04', pageBreak: false });
+  assert.match(pot, /Nachgeführt wird nur der Topf: Ferien\./);
+  assert.doesNotMatch(pot, /Anschaffungen,/);
+  const budget = reportHtml(doc, { scope: 'budget', date: '2026-12-04', pageBreak: false });
+  assert.match(budget, /Nachgeführt werden nur die Töpfe \(Anschaffungen, Ferien\)\./);
+  assert.doesNotMatch(budget, /Letzter Abgleich/);
+  assert.match(reportHtml({ ...doc, pots: [] }, { scope: 'all', date: '2026-12-04' }), /Nachgeführt werden nur die Töpfe: keiner\./);
+});
+
+test('Bericht: Texte, Bereiche, weitere Daten und Belege; Texte werden maskiert', () => {
+  const doc = example();
+  doc.texts[1].text = 'Zitat mit <b>Tag</b>\nzweite Zeile\n\nzweiter Absatz';
+  const all = reportHtml(doc, { scope: 'all', date: '2026-12-04', pageBreak: true });
+  assert.match(all, /<span class="kind">Grundsatz<\/span> <b>Zuerst die Töpfe<\/b>/);
+  assert.match(all, /<p>Die Einzahlung in die Töpfe geht vor allem anderen weg\.<\/p>\s*<p>Was am Monatsende übrig ist/);
+  assert.match(all, /Zitat mit &lt;b&gt;Tag&lt;\/b&gt;<br>zweite Zeile<\/p>\s*<p>zweiter Absatz/);
+  assert.match(all, /<p class="source">— Haushaltsregel, erfunden<\/p>/);
+  assert.doesNotMatch(all, /<b>Tag<\/b>/);
+  // Texts of a pot appear in its part only.
+  const ferien = reportHtml(doc, { scope: 'pot-ferien', date: '2026-12-04', pageBreak: false });
+  assert.doesNotMatch(ferien, /Wofür der Topf da ist|Zuerst die Töpfe/);
+  assert.match(all, /Wofür der Topf da ist/);
+  // Areas of a pot, further dates, area of a planned entry.
+  assert.match(all, /<h3>Bereiche /);
+  assert.match(all, /Bestellt: 05\.10\.2026 · Geliefert: 17\.10\.2026 · Garantie bis: 17\.10\.2028/);
+  assert.match(all, /Geräte · Angebot gültig bis: 31\.01\.2027/);
+  const single = { ...doc, journal: doc.journal.filter((entry) => entry.id === 'j-001'), plan: [] };
+  assert.doesNotMatch(reportHtml(single, { scope: 'pot-anschaffungen', date: '2026-12-04' }), /<h3>Bereiche /, 'ein Bereich allein ist keine Übersicht');
+});

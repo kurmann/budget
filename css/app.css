@@ -51,11 +51,11 @@ button.link:hover { background: none; color: var(--red); }
 :focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .narrow, .col-narrow { display: none; }
 /* Rows carry no buttons: a click on a row (or Enter, Space) opens its detail view, where it is changed, moved or deleted. */
-tr[data-action], section[data-action] { cursor: pointer; }
+tr[data-action], section[data-action], .text[data-action] { cursor: pointer; }
 tr[data-action]:hover td, tr[data-action]:focus-visible td { background: color-mix(in srgb, var(--line) 40%, transparent); }
 tr[data-action]:hover td:first-child, tr[data-action]:focus-visible td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
 tr[data-action]:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
-section[data-action]:hover, section[data-action]:focus-visible { box-shadow: inset 3px 0 0 var(--ink); }
+section[data-action]:hover, section[data-action]:focus-visible, .text[data-action]:hover, .text[data-action]:focus-visible { box-shadow: inset 3px 0 0 var(--ink); }
 .app-version { color: var(--muted); font-size: 0.8em; }
 .dialog-extras { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -121,6 +121,19 @@ tr.subtotal td { font-weight: 700; }
 tr.total td { font-weight: 700; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
 tr.start-row td { color: var(--muted); }
 .open { color: var(--muted); white-space: nowrap; }
+
+/* Free texts: principles, quotes, explanations */
+.text { margin: 0 0 0.9rem; padding: 0.2rem 0 0.2rem 0.7rem; border-left: 1px solid var(--line); max-width: 46rem; }
+.text p { margin: 0.25rem 0; }
+.text .text-head { color: var(--muted); }
+.text .text-head b { color: var(--ink); text-transform: uppercase; letter-spacing: 0.06em; }
+.text .kind { font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.06em; }
+.text-quote { border-left: 3px double var(--ink); }
+.text-quote p:not(.text-head):not(.source) { font-style: italic; }
+.text .source { color: var(--muted); text-align: right; }
+.filter-note { margin: 0.6rem 0 0; color: var(--muted); }
+tr.active td { font-weight: 700; }
+.scope-note { margin: 12px 0 0; padding: 6px 0; border-top: 1px dotted var(--muted); border-bottom: 1px dotted var(--muted); color: var(--muted); }
 
 /* Pots */
 .pot-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }

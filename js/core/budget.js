@@ -1,5 +1,4 @@
-// Budget arithmetic. Everything is derived from the exact amount per year,
-// so week, month and year never drift apart: week x 52, month x 12, year x 1.
+// Budget arithmetic. A row is converted through its exact amount per year: week x 52, month x 12, year x 1.
 
 import { divRound } from './money.js?v=0.2.1';
 
@@ -29,25 +28,29 @@ export function groupNames(items) {
   return [...new Set(items.map((item) => item.group))];
 }
 
+/** Adds up rows of { week, month, year }: every column is the sum of the rows shown above it. */
+function addUp(rows) {
+  return rows.reduce(
+    (total, row) => ({ week: total.week + row.week, month: total.month + row.month, year: total.year + row.year }),
+    { week: 0, month: 0, year: 0 },
+  );
+}
+
+const minus = (a, b) => ({ week: a.week - b.week, month: a.month - b.month, year: a.year - b.year });
+
 /**
- * Totals are computed from exact yearly sums and only then rounded;
- * a total per month can therefore differ by a Rappen from the sum of the rounded rows.
+ * Each row is rounded to the Rappen on its own; subtotals and totals are the sum of the rounded rows, so that
+ * every column adds up on paper (and "Nicht verplant" is income minus budget as shown). The yearly column is exact
+ * in any case. A monthly figure times 12 can therefore differ from the yearly figure by a few Rappen, as in each row.
  */
 export function summarize(doc) {
-  const sum = (entries) => entries.reduce((total, entry) => total + perYear(entry.amount, entry.rhythm), 0);
   const withValues = (entry) => ({ ...entry, values: convert(entry.amount, entry.rhythm) });
-
+  const income = doc.income.map(withValues);
   const groups = groupNames(doc.items).map((name) => {
-    const items = doc.items.filter((item) => item.group === name);
-    return { name, items: items.map(withValues), total: spread(sum(items)) };
+    const items = doc.items.filter((item) => item.group === name).map(withValues);
+    return { name, items, total: addUp(items.map((item) => item.values)) };
   });
-  const incomeYear = sum(doc.income);
-  const budgetYear = sum(doc.items);
-  return {
-    income: doc.income.map(withValues),
-    incomeTotal: spread(incomeYear),
-    groups,
-    budgetTotal: spread(budgetYear),
-    unplanned: spread(incomeYear - budgetYear),
-  };
+  const incomeTotal = addUp(income.map((entry) => entry.values));
+  const budgetTotal = addUp(groups.map((group) => group.total));
+  return { income, incomeTotal, groups, budgetTotal, unplanned: minus(incomeTotal, budgetTotal) };
 }

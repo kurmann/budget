@@ -8,6 +8,26 @@ const id = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{1,63}$' };
 const amount = { type: 'integer', minimum: 0 };
 const text = { type: 'string' };
 
+// Pieces that several tables share.
+const attachmentsProperty = (description) => ({
+  type: 'array',
+  description,
+  items: record('Verweis auf einen Anhang über seine Prüfsumme.', {
+    sha256: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 des Dateiinhalts, zugleich der Dateiname.' },
+    ext: { type: 'string', pattern: '^[a-z0-9]{1,8}$', description: 'Dateiendung ohne Punkt, klein geschrieben.' },
+    name: { ...text, description: 'Ursprünglicher Dateiname, nur zur Anzeige und zum Herunterladen.' },
+  }),
+});
+
+const datesProperty = (description) => ({
+  type: 'array',
+  description,
+  items: record('Ein Datum mit Bezeichnung, etwa «Bestellt» oder «Geliefert».', {
+    label: { ...text, description: 'Bezeichnung des Datums.' },
+    date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Das Datum, JJJJ-MM-TT.' },
+  }),
+});
+
 function record(description, properties, optional = []) {
   return {
     type: 'object',
@@ -24,7 +44,7 @@ export const SCHEMA = {
   title: 'Budgetkassette, Form budget/1',
   description:
     'Beschreibt data/budget.json (dieses Objekt) und je eine Zeile der Dateien data/income.jsonl, ' +
-    'data/items.jsonl, data/pots.jsonl, data/journal.jsonl, data/plan.jsonl und data/wishes.jsonl ' +
+    'data/items.jsonl, data/pots.jsonl, data/journal.jsonl, data/plan.jsonl, data/wishes.jsonl und data/texts.jsonl ' +
     '(siehe $defs, gleicher Name wie die Datei). Alle Beträge sind ganze Zahlen in Rappen ' +
     '(1 Franken = 100 Rappen), nie negativ; ob Geld kommt oder geht, sagt der Schlüssel (in, out). ' +
     'Die Reihenfolge der Zeilen ist die Reihenfolge in der App.',
@@ -82,21 +102,16 @@ export const SCHEMA = {
         in: { ...amount, description: 'Eingang in Rappen, 0 wenn keiner.' },
         out: { ...amount, description: 'Ausgang in Rappen, 0 wenn keiner.' },
         note: { ...text, description: 'Notiz, darf leer sein.' },
-        attachments: {
-          type: 'array',
-          description: 'Belege zur Buchung. Die Datei liegt unter data/attachments/<sha256>.<ext>.',
-          items: record('Verweis auf einen Anhang über seine Prüfsumme.', {
-            sha256: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 des Dateiinhalts, zugleich der Dateiname.' },
-            ext: { type: 'string', pattern: '^[a-z0-9]{1,8}$', description: 'Dateiendung ohne Punkt, klein geschrieben.' },
-            name: { ...text, description: 'Ursprünglicher Dateiname, nur zur Anzeige und zum Herunterladen.' },
-          }),
-        },
+        attachments: attachmentsProperty('Belege zur Buchung. Die Datei liegt unter data/attachments/<sha256>.<ext>.'),
         origin: {
           ...text,
           description: 'Feste Kennung der Herkunft, wenn eine andere App die Buchung eingetragen hat; fehlt sonst.',
         },
+        dates: datesProperty(
+          'Weitere Daten zur Buchung (etwa Rechnung, Lieferung, Garantie bis); das Datum der Buchung steht in date. Fehlt, wenn es keine gibt.',
+        ),
       },
-      ['origin'],
+      ['origin', 'dates'],
     ),
     plan: record(
       'Ein geplanter Eintrag, eine Zeile in data/plan.jsonl. Sortiert nach Topf, dann Monat; im selben Monat gilt die Reihenfolge der Zeilen.',
@@ -110,7 +125,11 @@ export const SCHEMA = {
         open: { type: 'boolean', description: 'true, wenn der Eintrag noch offen oder eine Annahme ist.' },
         deposit: { type: 'boolean', description: 'true für die geplante Einzahlung aus dem Budget.' },
         note: { ...text, description: 'Notiz, darf leer sein.' },
+        area: { ...text, description: 'Bereich innerhalb des Topfs, wie bei der Buchung; fehlt, wenn leer. Geht mit «bezahlt» ins Journal.' },
+        dates: datesProperty('Weitere Daten zum Eintrag (etwa Angebot gültig bis); fehlt, wenn es keine gibt.'),
+        attachments: attachmentsProperty('Belege zum Eintrag (etwa Offerte); fehlt, wenn es keine gibt. Die Datei liegt unter data/attachments/<sha256>.<ext>.'),
       },
+      ['area', 'dates', 'attachments'],
     ),
     wishes: record('Ein Wunsch ohne Termin, eine Zeile in data/wishes.jsonl.', {
       id: { ...id, description: 'Feste Kennung des Wunschs.' },
@@ -119,12 +138,37 @@ export const SCHEMA = {
       estimate: { type: ['integer', 'null'], minimum: 0, description: 'Geschätzter Betrag in Rappen; null, wenn offen.' },
       status: { ...text, description: 'Stand, frei gewählt, etwa Idee.' },
       note: { ...text, description: 'Notiz, darf leer sein.' },
+      area: { ...text, description: 'Bereich innerhalb des Topfs, wie bei der Buchung; fehlt, wenn leer.' },
+      dates: datesProperty('Weitere Daten zum Wunsch (etwa Angebot gültig bis); fehlt, wenn es keine gibt.'),
+      attachments: attachmentsProperty('Belege zum Wunsch (etwa Offerte, Screenshot); fehlt, wenn es keine gibt. Die Datei liegt unter data/attachments/<sha256>.<ext>.'),
+    }, ['area', 'dates', 'attachments']),
+    texts: record('Ein freier Text, eine Zeile in data/texts.jsonl: Grundsatz, Zitat, Erklärung oder Hinweis zum ganzen Budget oder zu einem Topf.', {
+      id: { ...id, description: 'Feste Kennung des Texts.' },
+      pot: {
+        type: 'string',
+        pattern: '^([a-z0-9][a-z0-9-]{1,63})?$',
+        description: 'Kennung des Topfs, zu dem der Text gehört; leer für das ganze Budget.',
+      },
+      kind: { enum: ['principle', 'quote', 'explanation', 'note'], description: 'Art: Grundsatz, Zitat, Erklärung oder Hinweis.' },
+      title: { ...text, description: 'Überschrift, darf leer sein.' },
+      text: { ...text, description: 'Der Text. Absätze sind durch eine Leerzeile getrennt.' },
+      source: { ...text, description: 'Quelle oder Urheber, vor allem bei einem Zitat; darf leer sein.' },
     }),
   },
 };
 
 /** The line types and their files, in the fixed order in which they are written. */
-export const TABLES = ['income', 'items', 'pots', 'journal', 'plan', 'wishes'];
+export const TABLES = ['income', 'items', 'pots', 'journal', 'plan', 'wishes', 'texts'];
+
+/** Tables that older cassettes of this form do not have; a missing file means empty, without a complaint. */
+export const OPTIONAL_TABLES = ['texts'];
+
+/** Keys that are left out of a line while they are empty, so that data without them keeps its bytes. */
+export const OMIT_WHEN_EMPTY = {
+  journal: ['origin', 'dates'],
+  plan: ['area', 'dates', 'attachments'],
+  wishes: ['area', 'dates', 'attachments'],
+};
 
 function typeOf(value) {
   if (value === null) return 'null';

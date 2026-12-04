@@ -12,16 +12,32 @@ ausser zwei Einstellungen ohne Inhalt (gewählte Ansicht, hell oder dunkel).
 
 Dieses Repo enthält keine echten Daten. Das Beispiel ist frei erfunden.
 
+**Kein Anspruch auf Vollständigkeit.** Das Budget ist eine Planung, keine Buchhaltung: Es führt nicht alle Ein- und
+Ausgaben nach. Nachgeführt werden nur die Töpfe, die man im Auge behalten will. Wie verlässlich der Saldo eines Topfs
+ist, zeigt sein letzter Abgleich mit dem tatsächlichen Bestand. Das steht auch im Bericht.
+
 ## Was die App kann
 
 - **Budget:** Einnahmen und Budgetposten mit Gruppe, Betrag, Rhythmus (pro Woche, Monat, Jahr) und Notiz. Jeder Posten
   wird pro Woche, Monat und Jahr gezeigt, mit Zwischentotal je Gruppe, Total und «Nicht verplant». Posten und Gruppen
   lassen sich anlegen, ändern, löschen und umsortieren.
 - **Töpfe:** je Topf monatliche Einzahlung, Saldoziel, Journal (Datum, Was, Bereich, Ein, Aus, laufender Saldo, Beleg,
-  Notiz) und Vorausplanung (Monat, Was, Ein, Aus, Prognose ab Journalsaldo, Kennzeichen «offen, Annahme»). Die
-  monatlichen Einzahlungen lassen sich vorschlagen; ein geplanter Eintrag geht mit «bezahlt» ins Journal. Die App sagt,
-  in welchem Monat das Saldoziel erreicht ist, und markiert einen negativen Saldo. Dazu Wunschliste und Jahresübersicht.
-- **Belege:** Bild oder PDF an eine Buchung hängen, in der App ansehen und herunterladen. Die Datei liegt in der Kassette.
+  Notiz, weitere Daten) und Vorausplanung (Monat, Was, Ein, Aus, Prognose ab Journalsaldo, Kennzeichen «offen, Annahme»).
+  Die monatlichen Einzahlungen lassen sich vorschlagen; ein geplanter Eintrag geht mit «bezahlt» ins Journal und nimmt
+  Bereich, Daten und Belege mit. Die App sagt, in welchem Monat das Saldoziel erreicht ist, und markiert einen negativen
+  Saldo. Dazu Wunschliste und Jahresübersicht.
+- **Abgleich:** «Abgleichen» im Journal fragt, wie viel jetzt wirklich im Topf ist (etwa «220.35 in der Kasse»), rechnet
+  die Differenz zum Journal aus und schlägt eine Buchung vor, die man noch beschreiben kann (Was, Notiz). Danach stimmt
+  der Saldo. Stimmt er schon, wird nur vermerkt, dass abgeglichen wurde. Der Topf zeigt den letzten Abgleich mit Datum
+  und Saldo; der Bericht ebenso. Wie bei YNAB.
+- **Bereiche:** Jede Buchung, jeder geplante Eintrag und jeder Wunsch hat einen frei gewählten Bereich («Möbel»,
+  «Geräte», «Unterkunft»). Der Topf zeigt dazu eine Übersicht (eingegangen, ausgegeben, Saldo, geplant); ein Klick auf
+  einen Bereich zeigt nur dessen Einträge. So bleibt der Überblick, ohne für jede Gruppe einen eigenen Topf zu führen.
+- **Texte:** Grundsätze, Zitate, Erklärungen und Hinweise, zum ganzen Budget oder zu einem Topf; mit Überschrift,
+  Absätzen und Quelle. Sie stehen auch im Bericht.
+- **Belege:** Bild oder PDF an eine Buchung, einen geplanten Eintrag oder einen Wunsch hängen (etwa eine Offerte), in der
+  App ansehen und herunterladen. Die Datei liegt in der Kassette.
+- **Weitere Daten:** Neben dem Datum der Buchung beliebig viele benannte Daten («Bestellt», «Geliefert», «Garantie bis»).
 - **Kassette:** Neu, Öffnen (Dateiauswahl oder Hineinziehen), Speichern, Speichern unter. Beim Öffnen wird jede Datei
   gegen das Manifest geprüft; Abweichungen werden gemeldet. Ungespeichertes ist sichtbar, und vor dem Schliessen warnt
   der Browser.
@@ -40,8 +56,12 @@ Verlauf und Abgleich macht der Ort der Datei (ein git-Ordner, iCloud Drive, OneD
 ### Rechenregeln
 
 - Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12. 50.00 pro Woche sind 2'600.00 pro Jahr und 216.67 pro Monat.
-- Totale werden aus den genauen Jahresbeträgen gerechnet und erst dann gerundet. Ein Total pro Monat kann darum um
-  einen Rappen von der Summe der gerundeten Zeilen abweichen.
+- Jede Zeile wird auf den Rappen gerundet. Zwischentotale und Totale sind die Summe der gerundeten Zeilen, damit jede
+  Spalte aufgeht und «Nicht verplant» genau Einnahmen minus Budget ist. Die Jahresspalte ist genau; ein Monatswert mal
+  12 kann daher um ein paar Rappen vom Jahreswert abweichen, wie schon in jeder einzelnen Zeile. (Bis 0.2.1 wurden die
+  Totale aus den genauen Jahresbeträgen gerundet und konnten um einen Rappen von der Summe der Zeilen abweichen.)
+- Der Abgleich vergleicht mit dem Saldo laut Journal am gewählten Tag (alles, was bis dahin gebucht ist). Spätere
+  Buchungen bleiben unberührt.
 - Das Saldoziel gilt als erreicht im ersten Monat, an dessen Ende die Prognose das Ziel erreicht. Reicht die Planung
   nicht so weit, rechnet die App mit der monatlichen Einzahlung weiter und sagt das dazu.
 - «Einzahlungen vorschlagen» überspringt Monate, in denen die Einzahlung schon geplant ist oder im Journal eine Buchung
@@ -64,10 +84,12 @@ js/core/                    reine Logik ohne DOM, mit Tests
   money.js  budget.js  pots.js      Beträge, Rhythmus, Saldo und Prognose
   schema.js  model.js               Form budget/1, kanonische Form, Prüfung
   zip.js  cassette.js               ZIP und Kassette lesen und schreiben
+  dates.js                          weitere Daten einer Buchung («Bestellt: 03.05.2026»)
   csv.js  report.js  figures.js     CSV, Bericht, Abbildungen
   example.js                        das erfundene Beispiel
 tools/                      Kassette aus JSON erzeugen, Kassette prüfen (Node)
-test/                       Tests für node --test
+test/                       Tests für node --test (fixtures/: eine Kassette von 0.2.1 als Prüfling)
+docs/                       Konzepte, noch nicht umgesetzt (KI-Assistent)
 ```
 
 ## Datenformat: die Budgetkassette
@@ -92,6 +114,7 @@ budget/                            der eine Oberordner im ZIP
     ├── journal.jsonl              Buchungen aller Töpfe
     ├── plan.jsonl                 Vorausplanung aller Töpfe
     ├── wishes.jsonl               Wunschlisten aller Töpfe
+    ├── texts.jsonl                freie Texte: Grundsätze, Zitate, Erklärungen, Hinweise
     └── attachments/<sha256>.<ext> Belege, benannt nach der Prüfsumme ihres Inhalts
 ```
 
@@ -111,19 +134,30 @@ Zeilenende `\n`. Jeder Eintrag hat eine feste Kennung `id` (Kleinbuchstaben, Zif
 | `income.jsonl` | `id`, `name`, `amount`, `rhythm` (`week`, `month`, `year`), `note` |
 | `items.jsonl` | `id`, `group`, `name`, `amount`, `rhythm`, `note` |
 | `pots.jsonl` | `id`, `name`, `monthlyDeposit`, `goal` (Rappen oder `null`), `note` |
-| `journal.jsonl` | `id`, `pot`, `date` (`JJJJ-MM-TT`), `what`, `area`, `in`, `out`, `note`, `attachments`, wahlweise `origin` |
-| `plan.jsonl` | `id`, `pot`, `month` (`JJJJ-MM`), `what`, `in`, `out`, `open`, `deposit`, `note` |
-| `wishes.jsonl` | `id`, `pot`, `what`, `estimate` (Rappen oder `null`), `status`, `note` |
+| `journal.jsonl` | `id`, `pot`, `date` (`JJJJ-MM-TT`), `what`, `area`, `in`, `out`, `note`, `attachments`, wahlweise `origin`, `dates` |
+| `plan.jsonl` | `id`, `pot`, `month` (`JJJJ-MM`), `what`, `in`, `out`, `open`, `deposit`, `note`, wahlweise `area`, `dates`, `attachments` |
+| `wishes.jsonl` | `id`, `pot`, `what`, `estimate` (Rappen oder `null`), `status`, `note`, wahlweise `area`, `dates`, `attachments` |
+| `texts.jsonl` | `id`, `pot` (Kennung des Topfs, leer für das ganze Budget), `kind` (`principle`, `quote`, `explanation`, `note`), `title`, `text`, `source` |
 
 - `attachments` ist eine Liste aus `{ "sha256", "ext", "name" }`; die Datei liegt unter
-  `data/attachments/<sha256>.<ext>`. `name` ist der ursprüngliche Dateiname, nur zur Anzeige.
-- `area` ist frei; der Wert `Einzahlung` kennzeichnet die Einzahlung aus dem Budget.
+  `data/attachments/<sha256>.<ext>`. `name` ist der ursprüngliche Dateiname, nur zur Anzeige. An Buchungen, geplanten
+  Einträgen und Wünschen möglich.
+- `dates` ist eine Liste aus `{ "label", "date" }` für weitere Daten («Bestellt», «Geliefert»); das Datum der Buchung
+  bleibt `date`. Leere Werte von `origin`, `dates`, und bei Plan und Wunsch von `area` und `attachments`, stehen nicht in
+  der Zeile; Daten, die sie nicht brauchen, behalten ihre Bytes.
+- `text` in `texts.jsonl` trennt Absätze mit einer Leerzeile.
+- `area` ist frei; der Wert `Einzahlung` kennzeichnet die Einzahlung aus dem Budget, `Abgleich` eine Buchung aus dem
+  Abgleich.
 - `open: true` heisst «noch offen oder eine Annahme», `deposit: true` «die geplante Einzahlung aus dem Budget».
 - `origin` ist die feste Kennung der Herkunft, falls eine andere App die Buchung eingetragen hat (ADR-0122 Nr. 14).
   Die App zeigt und erhält den Wert; sie schreibt ihn selbst nicht.
 - Unbekannte Schlüssel sind nicht erlaubt: Die App öffnet eine solche Kassette nicht, statt beim Speichern etwas zu verlieren.
+- **Verträglichkeit:** Die Form bleibt `budget/1`. Neu in 0.3 sind nur wahlweise Schlüssel und die Datei `texts.jsonl`;
+  eine ältere Kassette (ohne `texts.jsonl`) öffnet ohne Meldung. Umgekehrt öffnet eine App bis 0.2.1 eine Kassette nicht,
+  die neue Schlüssel benutzt (unbekannter Schlüssel), und würde die Datei `texts.jsonl` beim Speichern weglassen:
+  Kassetten mit Texten gehören darum nur noch in die neue App.
 
-**Sortierung:** `income`, `pots` und `wishes` in der Reihenfolge der App; `items` nach Gruppe (Gruppen in der
+**Sortierung:** `income`, `pots` und `wishes` in der Reihenfolge der App; `texts` zuerst die des Budgets, dann nach Topf; `items` nach Gruppe (Gruppen in der
 Reihenfolge ihres ersten Postens); `journal` nach Topf, dann Datum; `plan` nach Topf, dann Monat. Bei Gleichstand gilt
 die Reihenfolge der Zeilen.
 
@@ -151,15 +185,15 @@ node tools/check-cassette.mjs --json haushalt.budget  # die Daten als JSON
 ```
 
 Die Eingabe ist ein JSON-Objekt mit `title`, `id` und den Listen `income`, `items`, `pots`, `journal`, `plan`,
-`wishes`, in den Schlüsseln der Tabelle oben. Erleichterungen:
+`wishes`, `texts`, in den Schlüsseln der Tabelle oben. Erleichterungen:
 
 - Beträge: eine **ganze Zahl gilt als Rappen** (`170000`), ein **Text als Franken** (`"1'700.00"`, `"1700"`).
 - Fehlt die `id` eines Eintrags, wird sie aus der Stelle abgeleitet (`journal-0007`). Töpfe brauchen eine eigene `id`,
   weil Journal, Planung und Wunschliste darauf verweisen.
 - Fehlende Werte bekommen ihren Standard (`note` leer, `in`/`out` 0, `goal` und `estimate` `null`, `open` und
-  `deposit` `false`, `attachments` leer).
-- Belege: `"attachments": [{ "path": "belege/quittung.pdf" }]`, Pfad relativ zur JSON-Datei; Prüfsumme, Endung und
-  Name kommen aus der Datei.
+  `deposit` `false`, `attachments` leer; bei Texten `pot` leer, `kind` `note`).
+- Belege (Buchung, geplanter Eintrag, Wunsch): `"attachments": [{ "path": "belege/quittung.pdf" }]`, Pfad relativ zur
+  JSON-Datei; Prüfsumme, Endung und Name kommen aus der Datei.
 - Fehlt die `id` der Kassette, wird eine neue ULID erzeugt; mit fester `id` ergibt derselbe Aufruf dieselben Bytes.
 
 Als Modul: `import { buildCassette } from './tools/make-cassette.mjs'` (`buildCassette(eingabe, ordner)` liefert die
@@ -181,7 +215,8 @@ node --test
 ```
 
 Geprüft werden unter anderem: Kassette schreiben und lesen ergibt dieselben Daten; zweimal speichern ergibt dieselben
-Bytes; eine veränderte Datei wird gemeldet; eine unbekannte Form wird abgewiesen; Woche zu Monat; Prognose und Saldoziel.
+Bytes; eine Kassette von 0.2.1 (`test/fixtures/v0.2.1.budget`) öffnet ohne Meldung; eine veränderte Datei wird gemeldet;
+eine unbekannte Form wird abgewiesen; Woche zu Monat; jede Spalte geht auf; Prognose und Saldoziel; Abgleich; Bereiche.
 
 ## Abweichungen und Entscheide
 
@@ -229,5 +264,6 @@ Nicht in 0.1.0:
 - installierbare Web-App (PWA), Arbeiten ohne Netz
 - Import von Kontoauszügen
 - Ordner-Modus (ausgepackte Kassette, ein Bestand über mehrere Dateien)
-- Belege an geplanten Einträgen und Wünschen
+- KI-Assistent: ein Textfeld, in dem man sagt, was sich ändern soll, und die App schlägt die Schritte vor
+  (Konzept in [docs/ki-konzept.md](docs/ki-konzept.md), nicht umgesetzt)
 - gemeinsames Gerüst für weitere Apps herauslösen (ADR-0122 Nr. 12)

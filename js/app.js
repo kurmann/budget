@@ -4,13 +4,15 @@
 import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.2.1';
 import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.2.1';
 import { budgetCsv, journalCsv } from './core/csv.js?v=0.2.1';
+import { datesToText, parseDates } from './core/dates.js?v=0.2.1';
 import { buildExample } from './core/example.js?v=0.2.1';
-import { canonical, emptyDoc, newId } from './core/model.js?v=0.2.1';
+import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.2.1';
 import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.2.1';
 import {
-  DEPOSIT_AREA, forecastRows, formatDate, journalFromPlan, journalRows, monthLabel, potBalance, suggestDeposits, yearOverview,
+  DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
+  monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from './core/pots.js?v=0.2.1';
-import { esc, goalText, reportHtml } from './core/report.js?v=0.2.1';
+import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.2.1';
 import { VERSION, VERSION_LABEL } from './core/version.js?v=0.2.1';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
@@ -28,6 +30,7 @@ const state = {
   problems: [],
   view: 'budget',
   potId: null,
+  areaFilter: null,
   report: { scope: 'all', pageBreak: true, date: today() },
 };
 
@@ -116,7 +119,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
       case 'select':
         return `<select id="${id}" name="${field.name}">${field.options.map((option) => `<option value="${esc(option.value)}"${option.value === field.value ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select>`;
       case 'textarea':
-        return `<textarea id="${id}" name="${field.name}" rows="2">${value}</textarea>`;
+        return `<textarea id="${id}" name="${field.name}" rows="${field.rows ?? 2}">${value}</textarea>`;
       case 'amount':
         return `<input id="${id}" name="${field.name}" type="text" inputmode="decimal" autocomplete="off" value="${field.value === null || field.value === undefined ? '' : toInput(field.value)}" placeholder="0.00"${required}>`;
       case 'month':
@@ -207,7 +210,7 @@ function change(mutate) {
 }
 
 function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false }) {
-  Object.assign(state, { doc, attachments, fileName, handle, problems, dirty, potId: doc.pots[0]?.id ?? null });
+  Object.assign(state, { doc, attachments, fileName, handle, problems, dirty, potId: doc.pots[0]?.id ?? null, areaFilter: null });
   state.report.scope = 'all';
   render();
 }
@@ -373,6 +376,21 @@ const inOut = (row) =>
   `<td class="num col-narrow">${row.in - row.out > 0 ? '+' : ''}${formatAmount(row.in - row.out)}</td>`;
 const week = (rappen) => amount(rappen).replace('class="num', 'class="num week');
 const entered = (entry) => `<small>${formatAmount(entry.amount)} ${RHYTHM_LABELS[entry.rhythm]}${entry.note ? ` · ${esc(entry.note)}` : ''}</small>`;
+const datesLine = (entry) => (entry.dates?.length ? `<small>${esc(datesToText(entry.dates).split('\n').join(' · '))}</small>` : '');
+const attachmentLinks = (table, entry) =>
+  (entry.attachments ?? [])
+    .map((attachment) => `<small><button type="button" class="link" data-action="view-attachment" data-table="${table}" data-entry="${entry.id}" data-sha="${attachment.sha256}">Beleg: ${esc(attachment.name || 'ansehen')}</button></small>`)
+    .join('');
+/** Free texts of the whole budget (pot "") or of a pot, as blocks that open their form. */
+function textsSection(potId) {
+  const texts = state.doc.texts.filter((entry) => entry.pot === potId);
+  return `<section class="block">
+      <div class="block-head"><h2>Grundsätze und Erklärungen</h2><div class="buttons"><button type="button" data-action="add-text" data-pot="${potId}">+ Text</button></div></div>
+      ${texts.length
+        ? texts.map((entry) => textBlock(entry, ` tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-text" data-id="${entry.id}"`)).join('')
+        : `<p class="empty">Keine Texte. Hier haben Grundsätze, Zitate und Erklärungen ${potId ? 'zu diesem Topf' : 'zum Budget'} Platz.</p>`}
+    </section>`;
+}
 const lead = (label, value) => {
   const isAmount = typeof value === 'number';
   return `<div class="lead"><span>${esc(label)}</span><i></i><b${isAmount && value < 0 ? ' class="neg"' : ''}>${isAmount ? formatAmount(value) : esc(value)}</b></div>`;
@@ -426,7 +444,9 @@ function budgetView() {
         ${lead('Budget pro Jahr', summary.budgetTotal.year)}
         ${lead('Nicht verplant pro Jahr', summary.unplanned.year)}
       </div>
+      <p class="muted"><small>Das Budget ist eine Planung, keine Buchhaltung: Es führt nicht alle Ein- und Ausgaben nach. Nachgeführt werden nur die Töpfe.</small></p>
     </section>
+    ${textsSection('')}
     <section class="block">
       <div class="block-head"><h2>Einnahmen</h2><div class="buttons"><button type="button" data-action="add-income">+ Einnahme</button></div></div>
       ${summary.income.length
@@ -444,7 +464,7 @@ function budgetView() {
            <tr class="total"><td>Total Budget</td>${week(summary.budgetTotal.week)}${amount(summary.budgetTotal.month)}${amount(summary.budgetTotal.year)}</tr>
            <tr class="subtotal"><td>Nicht verplant</td>${week(summary.unplanned.week)}${amount(summary.unplanned.month)}${amount(summary.unplanned.year)}</tr>
            </tbody></table></div>
-           <p class="muted"><small>Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12. Totale sind aus den genauen Jahresbeträgen gerechnet und erst dann gerundet.</small></p>`
+           <p class="muted"><small>Umgerechnet wird über das Jahr: Woche mal 52, Monat mal 12; jede Zeile ist auf den Rappen gerundet. Zwischentotale und Totale sind die Summe der gerundeten Zeilen, nur die Jahresspalte ist genau.</small></p>`
         : '<p class="empty">Noch keine Budgetposten.</p>'}
     </section>`;
 }
@@ -461,20 +481,30 @@ function potsView() {
     .join('')}<button type="button" data-action="add-pot">+ Topf</button></div>`;
   if (!pot) return `${list}<section class="block"><p class="empty">Noch kein Topf. Ein Topf ist Geld für einen Zweck, etwa «Anschaffungen»: mit monatlicher Einzahlung, Journal und Vorausplanung.</p></section>`;
 
-  const journal = journalRows(doc, pot.id);
+  const areas = areaOverview(doc, pot.id);
+  // A filter on an area that no longer exists is dropped.
+  const filter = state.areaFilter !== null && areas.some((row) => row.area === state.areaFilter) ? state.areaFilter : null;
+  const shown = (entry) => filter === null || (entry.area ?? '') === filter;
+  const journal = journalRows(doc, pot.id).filter(shown);
   const forecast = forecastRows(doc, pot.id);
-  const wishes = doc.wishes.filter((wish) => wish.pot === pot.id);
+  const planRows = forecast.rows.filter(shown);
+  const wishes = doc.wishes.filter((wish) => wish.pot === pot.id && shown(wish));
   const years = yearOverview(doc, pot.id);
   const balance = potBalance(doc, pot.id);
+  const reconciled = lastReconciliation(doc, pot.id);
+  const filterNote = filter === null ? '' : `<p class="filter-note">Nur Bereich «${esc(filter || 'ohne Bereich')}». <button type="button" class="link" data-action="filter-area" data-area="${esc(filter)}">Alle zeigen</button></p>`;
 
   const journalBody = journal
-    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
-      ${row.attachments.map((attachment) => `<small><button type="button" class="link" data-action="view-attachment" data-sha="${attachment.sha256}" data-entry="${row.id}">Beleg: ${esc(attachment.name || 'ansehen')}</button></small>`).join('')}</td>
+    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
+      ${attachmentLinks('journal', row)}</td>
       ${inOut(row)}${amount(row.balance)}</tr>`)
     .join('');
-  const planBody = forecast.rows
-    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine(row.note)}</td>
+  const planBody = planRows
+    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${attachmentLinks('plan', row)}</td>
       ${inOut(row)}${amount(row.balance)}</tr>`)
+    .join('');
+  const areaBody = areas
+    .map((row) => `<tr tabindex="0" title="Nur diesen Bereich zeigen" data-action="filter-area" data-area="${esc(row.area)}"${filter === row.area ? ' class="active"' : ''}><td class="what">${row.area ? esc(row.area) : '<span class="muted">ohne Bereich</span>'}</td><td class="num">${row.count || ''}</td>${amount(row.in, { blank: true })}${amount(row.out, { blank: true })}${amount(row.balance, { blank: true })}${amount(row.planned, { blank: true })}</tr>`)
     .join('');
 
   return `${list}
@@ -485,32 +515,42 @@ function potsView() {
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
         ${lead('Saldo laut Journal', balance)}
         ${lead('Saldoziel erreicht', goalText(doc, pot, today().slice(0, 7)))}
+        ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
       </div>
     </section>
+    ${textsSection(pot.id)}
+    ${areas.length > 1
+      ? `<section class="block">
+      <div class="block-head"><h2>Bereiche <small>Ausgaben des Topfs nach Bereich; ein Klick zeigt nur diesen Bereich</small></h2></div>
+      <div class="table-wrap"><table><thead><tr><th>Bereich</th><th class="num">Buchungen</th><th class="num">Ein</th><th class="num">Aus</th><th class="num">Saldo</th><th class="num">Geplant</th></tr></thead><tbody>${areaBody}</tbody></table></div>
+      ${filterNote}
+    </section>`
+      : ''}
     <section class="block">
       <div class="block-head"><h2>Journal</h2><div class="buttons">
         <button type="button" data-action="add-journal">+ Buchung</button>
+        <button type="button" data-action="reconcile" title="Den tatsächlichen Stand eintragen; die Differenz wird gebucht">Abgleichen</button>
         <button type="button" data-action="csv-journal" data-id="${pot.id}">CSV</button></div></div>
       ${journal.length
         ? `<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Saldo</th></tr></thead><tbody>${journalBody}</tbody></table></div>`
-        : '<p class="empty">Noch keine Buchungen.</p>'}
+        : `<p class="empty">${filter === null ? 'Noch keine Buchungen.' : 'Keine Buchungen in diesem Bereich.'}</p>`}
     </section>
     <section class="block">
       <div class="block-head"><h2>Vorausplanung</h2><div class="buttons">
         <button type="button" data-action="add-plan">+ Geplanter Eintrag</button>
         <button type="button" data-action="suggest-deposits">Einzahlungen vorschlagen</button></div></div>
-      ${forecast.rows.length
+      ${planRows.length
         ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th></tr></thead>
            <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td class="col-wide"></td><td class="col-wide"></td><td class="col-narrow"></td>${amount(forecast.start)}</tr>${planBody}</tbody></table></div>`
-        : '<p class="empty">Nichts geplant. «Einzahlungen vorschlagen» trägt die monatliche Einzahlung für die nächsten Monate ein.</p>'}
+        : `<p class="empty">${filter === null ? 'Nichts geplant. «Einzahlungen vorschlagen» trägt die monatliche Einzahlung für die nächsten Monate ein.' : 'Nichts geplant in diesem Bereich.'}</p>`}
     </section>
     <section class="block">
       <div class="block-head"><h2>Wunschliste <small>noch ohne Termin</small></h2><div class="buttons"><button type="button" data-action="add-wish">+ Wunsch</button></div></div>
       ${wishes.length
         ? `<div class="table-wrap"><table><thead><tr><th>Was</th><th class="num">Schätzung</th><th>Stand</th></tr></thead><tbody>${wishes
-            .map((wish) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-wish" data-id="${wish.id}"><td class="what">${esc(wish.what)}${noteLine(wish.note)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td></tr>`)
+            .map((wish) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-wish" data-id="${wish.id}"><td class="what">${esc(wish.what)}${noteLine([wish.area, wish.note].filter(Boolean).join(' · '))}${datesLine(wish)}${attachmentLinks('wishes', wish)}</td><td class="num">${wish.estimate === null ? 'offen' : formatAmount(wish.estimate)}</td><td>${esc(wish.status)}</td></tr>`)
             .join('')}</tbody></table></div>`
-        : '<p class="empty">Keine Wünsche.</p>'}
+        : `<p class="empty">${filter === null ? 'Keine Wünsche.' : 'Keine Wünsche in diesem Bereich.'}</p>`}
     </section>
     <section class="block">
       <div class="block-head"><h2>Jahresübersicht</h2></div>
@@ -671,7 +711,7 @@ function itemForm(id) {
 
 function potForm(id) {
   const entry = find('pots', id) ?? { name: '', monthlyDeposit: null, goal: null, note: '' };
-  const used = id ? ['journal', 'plan', 'wishes'].reduce((sum, table) => sum + state.doc[table].filter((item) => item.pot === id).length, 0) : 0;
+  const used = id ? ['journal', 'plan', 'wishes', 'texts'].reduce((sum, table) => sum + state.doc[table].filter((item) => item.pot === id).length, 0) : 0;
   openForm({
     title: id ? 'Topf ändern' : 'Neuer Topf',
     fields: [
@@ -691,9 +731,9 @@ function potForm(id) {
     deleteLabel: 'Topf löschen',
     onDelete: id
       ? async () => {
-          if (used && !(await confirmDialog('Topf löschen', `Der Topf «${entry.name}» hat ${used} Einträge in Journal, Planung und Wunschliste. Sie werden mitgelöscht.`, 'Alles löschen', { danger: true }))) return;
+          if (used && !(await confirmDialog('Topf löschen', `Der Topf «${entry.name}» hat ${used} Einträge in Journal, Planung, Wunschliste und Texten. Sie werden mitgelöscht.`, 'Alles löschen', { danger: true }))) return;
           change((doc) => {
-            for (const table of ['journal', 'plan', 'wishes']) doc[table] = doc[table].filter((item) => item.pot !== id);
+            for (const table of ['journal', 'plan', 'wishes', 'texts']) doc[table] = doc[table].filter((item) => item.pot !== id);
             doc.pots = doc.pots.filter((pot) => pot.id !== id);
           });
           state.potId = state.doc.pots[0]?.id ?? null;
@@ -715,27 +755,50 @@ async function addFiles(files) {
   return refs;
 }
 
+/** Areas already used in a pot (journal, plan, wishes), as suggestions for the field "Bereich". */
+function areaList(potId, ...more) {
+  const used = ['journal', 'plan', 'wishes'].flatMap((table) => state.doc[table].filter((entry) => entry.pot === potId).map((entry) => entry.area));
+  return [...new Set([...more, ...used].filter(Boolean))];
+}
+
+/** Fields shared by journal, plan and wishes: further dates and receipts (removing old ones, adding new ones). */
+const datesField = (entry) => ({
+  name: 'dates', label: 'Weitere Daten', type: 'textarea', value: datesToText(entry.dates),
+  hint: 'Eines pro Zeile, etwa «Bestellt: 03.05.2026» oder «Garantie bis: 2028-10-17».',
+});
+const attachmentFields = (entry) => [
+  ...(entry.attachments ?? []).map((attachment, index) => ({ name: `drop${index}`, label: `Beleg «${attachment.name}» entfernen`, type: 'checkbox', value: false })),
+  { name: 'files', label: 'Beleg anhängen', type: 'files', hint: 'Bild oder PDF. Die Datei wandert in die Kassette.' },
+];
+/** The attachments an entry has after the form: the kept ones plus the new files. */
+async function collectAttachments(entry, { files, ...values }) {
+  const kept = (entry.attachments ?? []).filter((_, index) => !values[`drop${index}`]);
+  const added = (await addFiles(files)).filter((ref) => !kept.some((attachment) => attachment.sha256 === ref.sha256));
+  return [...kept, ...added];
+}
+
 function journalForm(id) {
   const entry = find('journal', id) ?? { pot: state.potId, date: today(), what: '', area: '', in: null, out: null, note: '', attachments: [] };
-  const areas = [...new Set([DEPOSIT_AREA, ...state.doc.journal.map((item) => item.area).filter(Boolean)])];
   openForm({
     title: id ? 'Buchung ändern' : 'Neue Buchung',
     fields: [
       { name: 'date', label: 'Datum', type: 'date', value: entry.date, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
-      { name: 'area', label: 'Bereich', type: 'text', value: entry.area, list: areas },
+      { name: 'area', label: 'Bereich', type: 'text', value: entry.area, list: areaList(entry.pot, DEPOSIT_AREA), hint: 'Gruppiert die Buchungen im Topf, etwa «Möbel» oder «Geräte».' },
       { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
       { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
-      ...entry.attachments.map((attachment, index) => ({ name: `drop${index}`, label: `Beleg «${attachment.name}» entfernen`, type: 'checkbox', value: false })),
-      { name: 'files', label: 'Beleg anhängen', type: 'files', hint: 'Bild oder PDF. Die Datei wandert in die Kassette.' },
+      datesField(entry),
+      ...attachmentFields(entry),
     ],
-    onSubmit: async ({ files, ...values }) => {
-      if (!values.in && !values.out) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
-      const kept = entry.attachments.filter((_, index) => !values[`drop${index}`]);
-      const added = (await addFiles(files)).filter((ref) => !kept.some((attachment) => attachment.sha256 === ref.sha256));
+    onSubmit: async (values) => {
+      // An "Abgleich" without a difference has no amount; it only records that the balance was checked.
+      if (!values.in && !values.out && values.area !== RECONCILE_AREA) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
+      const parsed = parseDates(values.dates);
+      if (parsed.error) return parsed.error;
+      const attachments = await collectAttachments(entry, values);
       const { date, what, area, note } = values;
-      upsert('journal', id, { pot: entry.pot, date, what, area, in: values.in, out: values.out, note, attachments: [...kept, ...added] });
+      upsert('journal', id, { pot: entry.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
       return null;
     },
     onDelete: id ? () => remove('journal', id) : null,
@@ -749,14 +812,24 @@ function planForm(id) {
     fields: [
       { name: 'month', label: 'Monat', type: 'month', value: entry.month, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
+      { name: 'area', label: 'Bereich', type: 'text', value: entry.area ?? '', list: areaList(entry.pot) },
       { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
       { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
       { name: 'open', label: 'Noch offen oder eine Annahme', type: 'checkbox', value: entry.open },
       { name: 'deposit', label: 'Ist die Einzahlung aus dem Budget', type: 'checkbox', value: entry.deposit },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
+      datesField(entry),
+      ...attachmentFields(entry),
     ],
     extras: id ? [{ label: 'bezahlt: ins Journal übernehmen', close: true, run: () => payPlanForm(id) }] : [],
-    onSubmit: (values) => upsert('plan', id, { pot: entry.pot, ...values }),
+    onSubmit: async (values) => {
+      const parsed = parseDates(values.dates);
+      if (parsed.error) return parsed.error;
+      const attachments = await collectAttachments(entry, values);
+      const { month, what, area, open, deposit, note } = values;
+      upsert('plan', id, { pot: entry.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates });
+      return null;
+    },
     onDelete: id ? () => remove('plan', id) : null,
   });
 }
@@ -773,7 +846,7 @@ function payPlanForm(id) {
       { name: 'date', label: 'Datum', type: 'date', value: day.startsWith(entry.month) ? day : `${entry.month}-01`, required: true },
       { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
       { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
-      { name: 'area', label: 'Bereich', type: 'text', value: entry.deposit ? DEPOSIT_AREA : '', list: [...new Set([DEPOSIT_AREA, ...state.doc.journal.map((item) => item.area).filter(Boolean)])] },
+      { name: 'area', label: 'Bereich', type: 'text', value: entry.deposit ? DEPOSIT_AREA : entry.area ?? '', list: areaList(entry.pot, DEPOSIT_AREA) },
     ],
     onSubmit: (values) => {
       if (!values.in && !values.out) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
@@ -793,17 +866,89 @@ function wishForm(id) {
     fields: [
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
       { name: 'estimate', label: 'Schätzung', type: 'amount', value: entry.estimate, nullable: true, hint: 'Leer lassen, wenn der Preis offen ist.' },
+      { name: 'area', label: 'Bereich', type: 'text', value: entry.area ?? '', list: areaList(entry.pot) },
       { name: 'status', label: 'Stand', type: 'text', value: entry.status, list: ['Idee', 'abklären', 'entschieden'] },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
+      datesField(entry),
+      ...attachmentFields(entry),
     ],
     extras: id ? moveExtras((dir) => moveWithin('wishes', id, dir, samePot)) : [],
-    onSubmit: (values) => upsert('wishes', id, { pot: entry.pot, ...values }),
+    onSubmit: async (values) => {
+      const parsed = parseDates(values.dates);
+      if (parsed.error) return parsed.error;
+      const attachments = await collectAttachments(entry, values);
+      const { what, estimate, area, status, note } = values;
+      upsert('wishes', id, { pot: entry.pot, what, estimate, area, status, note, attachments, dates: parsed.dates });
+      return null;
+    },
     onDelete: id ? () => remove('wishes', id) : null,
   });
 }
 
-function viewAttachment(entryId, sha256) {
-  const attachment = find('journal', entryId)?.attachments.find((candidate) => candidate.sha256 === sha256);
+/** A free text of the whole budget (pot "") or of a pot. */
+function textForm(id, potId) {
+  const entry = find('texts', id) ?? { pot: potId, kind: 'principle', title: '', text: '', source: '' };
+  openForm({
+    title: id ? 'Text ändern' : 'Neuer Text',
+    fields: [
+      { name: 'kind', label: 'Art', type: 'select', value: entry.kind, options: Object.entries(TEXT_KINDS).map(([value, label]) => ({ value, label })) },
+      { name: 'title', label: 'Überschrift', type: 'text', value: entry.title },
+      { name: 'text', label: 'Text', type: 'textarea', rows: 8, value: entry.text, required: true, hint: 'Absätze trennt eine Leerzeile.' },
+      { name: 'source', label: 'Quelle', type: 'text', value: entry.source, hint: 'Vor allem bei einem Zitat: von wem, woher.' },
+    ],
+    extras: id ? moveExtras((dir) => moveWithin('texts', id, dir, samePot)) : [],
+    onSubmit: (values) => upsert('texts', id, { pot: entry.pot, ...values }),
+    onDelete: id ? () => remove('texts', id) : null,
+  });
+}
+
+/**
+ * Reconciliation, as in YNAB: "Right now there are 220.35 in the pot." Step one asks for the real balance,
+ * step two shows the difference to the journal as a booking that can still be described.
+ */
+function reconcileForm() {
+  const pot = find('pots', state.potId);
+  const day = today();
+  openForm({
+    title: `Abgleich: ${pot.name}`,
+    intro: 'Wie viel ist jetzt wirklich im Topf, etwa in der Kasse oder auf dem Konto? Die App rechnet die Differenz zum Journal aus und schlägt dafür eine Buchung vor.',
+    submitLabel: 'Weiter',
+    fields: [
+      { name: 'counted', label: 'Tatsächlicher Stand', type: 'amount', required: true, hint: `Saldo laut Journal am ${formatDate(day)}: ${formatAmount(balanceAt(state.doc, pot.id, day))}` },
+      { name: 'date', label: 'Stand am', type: 'date', value: day, required: true },
+    ],
+    onSubmit: ({ counted, date }) => {
+      // The next form opens once this one is closed.
+      setTimeout(() => reconcileBooking(pot.id, counted, date), 0);
+      return null;
+    },
+  });
+}
+
+function reconcileBooking(potId, counted, date) {
+  const { expected, difference, entry } = reconcile(state.doc, potId, counted, date);
+  const sentence = difference === 0
+    ? `Der Stand ${formatAmount(counted)} stimmt mit dem Journal überein. Es wird nur vermerkt, dass der Topf am ${formatDate(date)} abgeglichen wurde.`
+    : `Das Journal steht am ${formatDate(date)} auf ${formatAmount(expected)}, tatsächlich sind es ${formatAmount(counted)}. ` +
+      `Die Differenz von ${formatAmount(Math.abs(difference))} wird als ${difference > 0 ? 'Eingang' : 'Ausgang'} gebucht; danach stimmt der Saldo.`;
+  openForm({
+    title: 'Abgleich buchen',
+    intro: sentence,
+    submitLabel: 'Buchen',
+    fields: [
+      { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
+      { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note, hint: 'Woher die Differenz kommt, wenn du es weisst. Lässt sich später in der Buchung ergänzen.' },
+    ],
+    onSubmit: ({ what, note }) => {
+      change((doc) => { doc.journal.push({ id: newId(), ...entry, what, note }); });
+      return null;
+    },
+  });
+}
+
+function viewAttachment(table, entryId, sha256) {
+  if (!ATTACHMENT_TABLES.includes(table)) return;
+  const attachment = find(table, entryId)?.attachments?.find((candidate) => candidate.sha256 === sha256);
   const content = state.attachments.get(sha256);
   if (!attachment || !content) {
     showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht in der Kassette.']);
@@ -874,6 +1019,7 @@ const actions = {
     }),
   'select-pot': ({ id }) => {
     state.potId = id;
+    state.areaFilter = null;
     render();
   },
   'add-pot': () => potForm(null),
@@ -902,9 +1048,16 @@ const actions = {
       },
     });
   },
+  'add-text': ({ pot }) => textForm(null, pot),
+  'edit-text': ({ id }) => textForm(id, find('texts', id).pot),
+  reconcile: reconcileForm,
+  'filter-area': ({ area }) => {
+    state.areaFilter = state.areaFilter === area ? null : area;
+    render();
+  },
   'add-wish': () => wishForm(null),
   'edit-wish': ({ id }) => wishForm(id),
-  'view-attachment': ({ entry, sha }) => viewAttachment(entry, sha),
+  'view-attachment': ({ table, entry, sha }) => viewAttachment(table, entry, sha),
   'csv-budget': () => download(budgetCsv(state.doc), `${defaultFileName().replace(EXTENSION, '')}-budgetposten.csv`, 'text/csv;charset=utf-8'),
   'csv-journal': ({ id }) => {
     const pot = find('pots', id);
@@ -930,7 +1083,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const element = event.target;
-  if (!(element instanceof HTMLElement) || !element.matches('tr[data-action], section[data-action]')) return;
+  if (!(element instanceof HTMLElement) || !element.matches('tr[data-action], section[data-action], .text[data-action]')) return;
   event.preventDefault();
   element.click();
 });

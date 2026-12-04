@@ -3,6 +3,7 @@
 import { RHYTHM_LABELS, summarize } from './budget.js?v=0.2.1';
 import { formatDate, journalRows } from './pots.js?v=0.2.1';
 import { toInput } from './money.js?v=0.2.1';
+import { datesToText } from './dates.js?v=0.2.1';
 
 /** Text cells that a spreadsheet would read as a formula get a leading apostrophe. */
 function text(value) {
@@ -40,7 +41,7 @@ export function budgetCsv(doc) {
 }
 
 export function journalCsv(doc, potId) {
-  const rows = [['Datum', 'Was', 'Bereich', 'Ein', 'Aus', 'Saldo', 'Belege', 'Notiz']];
+  const rows = [['Datum', 'Was', 'Bereich', 'Ein', 'Aus', 'Saldo', 'Belege', 'Notiz', 'Weitere Daten']];
   for (const row of journalRows(doc, potId)) {
     rows.push([
       formatDate(row.date),
@@ -51,6 +52,7 @@ export function journalCsv(doc, potId) {
       toInput(row.balance),
       text(row.attachments.map((attachment) => attachment.name).join(', ')),
       text(row.note),
+      text(datesToText(row.dates).split('\n').join(' · ')),
     ]);
   }
   return toCsv(rows);
