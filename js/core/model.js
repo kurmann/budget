@@ -1,7 +1,7 @@
 // The document held in memory, its canonical form and its validation.
 
-import { FORM, OMIT_WHEN_EMPTY, SCHEMA, TABLES, validate } from './schema.js?v=0.3.0';
-import { groupNames } from './budget.js?v=0.3.0';
+import { FORM, OMIT_WHEN_EMPTY, SCHEMA, TABLES, validate } from './schema.js?v=0.4.0';
+import { groupNames } from './budget.js?v=0.4.0';
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 

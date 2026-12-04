@@ -2,20 +2,20 @@
 // Nothing is kept in the browser except three settings without content (the view, the theme, the draft on or off) and,
 // only if the user switches the draft on, a draft of the cassette while something is unsaved.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.3.0';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.3.0';
-import { budgetCsv, journalCsv } from './core/csv.js?v=0.3.0';
-import { datesToText, parseDates } from './core/dates.js?v=0.3.0';
-import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.3.0';
-import { buildExample } from './core/example.js?v=0.3.0';
-import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.3.0';
-import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.3.0';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.4.0';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.4.0';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.4.0';
+import { datesToText, parseDates } from './core/dates.js?v=0.4.0';
+import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.4.0';
+import { buildExample } from './core/example.js?v=0.4.0';
+import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.4.0';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.4.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
-} from './core/pots.js?v=0.3.0';
-import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.3.0';
-import { VERSION, VERSION_LABEL } from './core/version.js?v=0.3.0';
+} from './core/pots.js?v=0.4.0';
+import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.4.0';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];

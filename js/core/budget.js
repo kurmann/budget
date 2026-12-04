@@ -1,6 +1,6 @@
 // Budget arithmetic. A row is converted through its exact amount per year: week x 52, month x 12, year x 1.
 
-import { divRound } from './money.js?v=0.3.0';
+import { divRound } from './money.js?v=0.4.0';
 
 export const RHYTHMS = ['week', 'month', 'year'];
 export const RHYTHM_LABELS = { week: 'pro Woche', month: 'pro Monat', year: 'pro Jahr' };
