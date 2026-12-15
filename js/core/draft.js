@@ -44,6 +44,7 @@ export function memoryBackend() {
   const records = new Map();
   return {
     async put(record) { records.set(record.id, structuredClone(record)); },
+    async get(id) { return structuredClone(records.get(id)); },
     async getAll() { return [...records.values()].map((record) => structuredClone(record)); },
     async delete(id) { records.delete(id); },
     async clear() { records.clear(); },
@@ -51,11 +52,11 @@ export function memoryBackend() {
 }
 
 /** A backend in IndexedDB. Nothing is touched until a method is called. Rejects if the browser does not allow it. */
-export function idbBackend(factory = globalThis.indexedDB) {
+export function idbBackend(factory = globalThis.indexedDB, database = DB_NAME) {
   const open = () =>
     new Promise((resolve, reject) => {
       if (!factory) return reject(new Error('Dieser Browser bietet keinen Speicher für Entwürfe.'));
-      const request = factory.open(DB_NAME, 1);
+      const request = factory.open(database, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error('Der Speicher für Entwürfe liess sich nicht öffnen.'));
@@ -76,6 +77,7 @@ export function idbBackend(factory = globalThis.indexedDB) {
   };
   return {
     put: (record) => run('readwrite', (store) => store.put(record)),
+    get: (id) => run('readonly', (store) => store.get(id)),
     getAll: () => run('readonly', (store) => store.getAll()),
     delete: (id) => run('readwrite', (store) => store.delete(id)),
     clear: () => run('readwrite', (store) => store.clear()),

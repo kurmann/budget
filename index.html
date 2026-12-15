@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Nothing is loaded from elsewhere and nothing is sent anywhere: no connect-src, no external sources. -->
+  <!-- The local edition has no network permissions. The optional sync build adds one allowed origin. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Budget und Töpfe im Browser. Die Daten bleiben als Datei auf dem eigenen Rechner.">
@@ -25,6 +25,7 @@
       <button type="button" data-action="open">Öffnen</button>
       <button type="button" data-action="save" id="save-button" class="primary" disabled>Speichern</button>
       <button type="button" data-action="save-as" id="save-as-button" disabled>Speichern unter</button>
+      <button type="button" data-action="sync" id="sync-button" hidden>Abgleich</button>
       <button type="button" data-action="example">Beispiel laden</button>
       <button type="button" data-action="drafts" id="draft-button" title="Ungespeichertes im Browser vorhalten, falls die Seite neu lädt oder abstürzt">Entwurf: aus</button>
       <button type="button" data-action="theme" id="theme-button" title="Darstellung wechseln">Darstellung</button>
@@ -39,9 +40,11 @@
     <noscript><p>Diese App braucht JavaScript. Sie lädt nichts nach und schickt nichts weg.</p></noscript>
   </main>
   <footer class="foot no-print">
-    <p>Die App schickt nichts weg und speichert im Browser nichts ausser drei Einstellungen ohne Inhalt, es sei denn, du schaltest den Entwurf ein (oben):
+    <p id="local-footer">Die App schickt nichts weg und speichert im Browser nichts ausser drei Einstellungen ohne Inhalt, es sei denn, du schaltest den Entwurf ein (oben):
       dann liegt die Kassette im Browser, solange etwas ungespeichert ist. Der ganze Bestand ist die Datei auf dem eigenen Gerät.
-      <span id="version"></span></p>
+      </p>
+    <p id="sync-footer" hidden>Der Abgleich sendet nur die dafür gewählte Kassette. Eine lokale Fassung bleibt in diesem Browser gespeichert.</p>
+    <p id="version"></p>
   </footer>
   <dialog id="dialog"></dialog>
   <input type="file" id="file-input" hidden>

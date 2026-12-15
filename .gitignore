@@ -3,3 +3,5 @@ node_modules/
 *.budget
 *.budgetkassette
 !test/fixtures/*.budget
+dist/
+.env*

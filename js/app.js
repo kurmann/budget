@@ -1,6 +1,5 @@
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
-// Nothing is kept in the browser except three settings without content (the view, the theme, the draft on or off) and,
-// only if the user switches the draft on, a draft of the cassette while something is unsaved.
+// The local edition stores settings and optional drafts. The sync build also keeps an explicit local working cassette.
 
 import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.4.0';
 import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.4.0';
@@ -15,6 +14,7 @@ import {
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from './core/pots.js?v=0.4.0';
 import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.4.0';
+import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.4.0';
 import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
@@ -219,7 +219,7 @@ function change(mutate) {
 function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false, dirtySince = null }) {
   const previous = state.doc;
   Object.assign(state, {
-    doc, attachments, fileName, handle, problems, dirty, potId: doc.pots[0]?.id ?? null, areaFilter: null,
+    doc, attachments, fileName, handle, problems, dirty, syncRecord: null, potId: doc.pots[0]?.id ?? null, areaFilter: null,
     dirtySince: dirty ? dirtySince ?? new Date().toISOString() : null, draftSavedAt: null, draftError: null,
   });
   state.report.scope = 'all';
@@ -375,11 +375,16 @@ $('#file-input').addEventListener('change', (event) => {
 
 async function save(saveAs) {
   if (!state.doc) return;
+  if (state.syncRecord && !saveAs) return saveSyncedCassette();
   let bytes;
   try {
     bytes = await writeCassette(state.doc, state.attachments);
   } catch (error) {
     showMessage('Nicht gespeichert', [error.message], error.details?.slice(0, 20) ?? []);
+    return;
+  }
+  if (state.syncRecord) {
+    download(bytes, proposedFileName(), 'application/octet-stream');
     return;
   }
   const done = (name) => {
@@ -718,6 +723,9 @@ function updateChip() {
   chip.hidden = !state.doc;
   if (!state.doc) return;
   let text = state.fileName ? `gespeichert: ${state.fileName}` : 'noch nicht gespeichert';
+  if (state.syncRecord) text = state.syncRecord.operation
+    ? 'lokal gesichert · Abgleich ausstehend'
+    : `lokal gesichert · Cloud-Revision ${state.syncRecord.revision}`;
   if (state.dirty) {
     text = `ungespeichert seit ${clock(state.dirtySince)}`;
     if (draftEnabled()) text += state.draftError ? ' · Entwurf nicht gesichert' : state.draftSavedAt ? ` · Entwurf gesichert ${clock(state.draftSavedAt)}` : '';
@@ -1107,9 +1115,261 @@ function viewAttachment(table, entryId, sha256) {
   $('#attachment-download').addEventListener('click', () => download(content, attachment.name || `${sha256}.${attachment.ext}`, 'application/octet-stream'));
 }
 
+// ---------------------------------------------------------------- cassette sync
+
+const syncUrl = $('meta[name="budget-sync-url"]')?.content;
+const cloud = syncUrl
+  ? createCloud({ url: syncUrl, key: $('meta[name="budget-sync-key"]').content })
+  : null;
+const syncStore = syncUrl && createSyncStore(idbBackend(globalThis.indexedDB, `budget-abgleich:${syncUrl}`));
+let syncBackups = [];
+let syncStatus = '';
+
+function syncLock(job) {
+  if (!navigator.locks) throw new Error('Dieser Browser unterstützt den sicheren Kassettenabgleich nicht.');
+  return navigator.locks.request(`budget-abgleich:${syncUrl}`, job);
+}
+
+function sameRevision(left, right) {
+  return Boolean(left && right && left.revision === right.revision && left.operation === right.operation);
+}
+
+function showSyncedCassette(record, opened) {
+  setDocument(opened);
+  state.syncRecord = record;
+  updateChip();
+}
+
+async function saveSyncedCassette() {
+  const source = state.doc;
+  const attachments = new Map(state.attachments);
+  try {
+    await syncLock(async () => {
+      if (source !== state.doc || !state.syncRecord) return;
+      const working = await syncStore.read();
+      if (!sameRevision(working, state.syncRecord)) {
+        throw new Error('Die lokale Kassette wurde in einem anderen Fenster aktualisiert. Exportiere deine Fassung über «Speichern unter».');
+      }
+      const bytes = await writeCassette(source, attachments);
+      const record = pendingCassette(bytes, working.revision);
+      await syncStore.save(record);
+      if (state.syncRecord && state.doc?.id === source.id) {
+        state.syncRecord = record;
+        if (state.doc === source) {
+          state.dirty = false;
+          state.dirtySince = null;
+          removeDraft(source.id);
+        }
+        updateChip();
+      }
+    });
+    await retrySync();
+  } catch (error) {
+    showMessage('Nicht lokal gespeichert', [error.message]);
+  }
+}
+
+async function syncDialog(message = syncStatus) {
+  const working = await syncStore.read();
+  syncBackups = await syncStore.backups();
+  const signedIn = cloud.signedIn();
+  openDialog(`<h2>Kassettenabgleich</h2>
+    <p class="dialog-text">${esc(message || (working?.operation
+      ? 'Die Kassette ist lokal gesichert. Der Abgleich steht noch aus.'
+      : 'Der Abgleich verwendet eine gemeinsame Kassette.'))}</p>
+    <div class="dialog-buttons">
+      ${working ? '<button type="button" data-action="sync-open">Lokale Fassung öffnen</button>' : ''}
+      ${signedIn ? `<button type="button" class="primary" data-action="sync-now">Jetzt abgleichen</button>
+        <button type="button" data-action="sync-logout">Abmelden</button>
+        ${!working && state.doc ? '<button type="button" data-action="sync-start">Diese Kassette synchronisieren</button>' : ''}`
+        : '<button type="button" class="primary" data-action="sync-login">Mit E-Mail anmelden</button>'}
+    </div>
+    ${working?.operation && signedIn ? '<p><button type="button" data-action="sync-versions">Bei Konflikt Fassungen vergleichen</button></p>' : ''}
+    ${syncBackups.length ? `<h3>Lokale Sicherungen</h3><ul>${syncBackups.map((backup) =>
+      `<li><button type="button" data-action="sync-export-backup" data-id="${esc(backup.id)}">${esc(dayAndClock(backup.savedAt))} herunterladen</button></li>`).join('')}</ul>` : ''}
+    <div class="dialog-buttons"><button type="button" data-action="close-dialog">Schliessen</button></div>`, { wide: true });
+}
+
+function syncLogin() {
+  openDialog(`<h2>Mit E-Mail anmelden</h2>
+    <form id="sync-auth">
+      <label class="field">E-Mail<input name="email" type="email" autocomplete="email" required></label>
+      <div id="sync-code-row" hidden><label class="field">Einmalcode<input name="code" inputmode="numeric" autocomplete="one-time-code" disabled></label></div>
+      <p role="alert" class="neg" id="sync-auth-error"></p>
+      <div class="dialog-buttons"><button type="button" data-action="close-dialog">Abbrechen</button>
+      <button type="submit" class="primary">Code senden</button></div>
+    </form>`);
+  const form = $('#sync-auth');
+  const button = $('button[type="submit"]', form);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    const email = form.elements.email.value.trim();
+    const code = form.elements.code;
+    const errorText = $('#sync-auth-error');
+    try {
+      if (code.disabled) {
+        await syncLock(() => cloud.requestCode(email));
+        if (!form.isConnected) return;
+        form.elements.email.readOnly = true;
+        code.disabled = false;
+        code.required = true;
+        $('#sync-code-row').hidden = false;
+        button.textContent = 'Anmelden';
+        errorText.textContent = '';
+        code.focus();
+      } else {
+        await syncLock(() => cloud.verifyCode(email, code.value.trim()));
+        if (form.isConnected) await syncDialog('Angemeldet. Du kannst jetzt abgleichen.');
+        await retrySync();
+      }
+    } catch (error) {
+      errorText.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+async function openLocalSync() {
+  if (!(await mayDiscard())) return;
+  const record = await syncStore.read();
+  if (!record) return;
+  const opened = await checkedCassette(record.bytes);
+  closeDialog();
+  showSyncedCassette(record, opened);
+}
+
+async function startSync() {
+  const source = state.doc;
+  if (!source) return;
+  const attachments = new Map(state.attachments);
+  await syncLock(async () => {
+    if (await syncStore.read()) throw new Error('In diesem Browser ist schon eine Kassette für den Abgleich geöffnet.');
+    const remote = await cloud.read();
+    if (remote.revision !== 0) throw new Error('In der Cloud liegt bereits eine Kassette. Öffne diese über «Jetzt abgleichen».');
+    if (state.problems.length) throw new Error('Speichere und prüfe die Kassette vor dem ersten Abgleich.');
+    const bytes = await writeCassette(source, attachments);
+    const opened = await checkedCassette(bytes);
+    if (state.doc !== source) throw new Error('Die geöffnete Kassette wurde inzwischen geändert.');
+    const record = pendingCassette(bytes, 0);
+    await syncStore.save(record);
+    showSyncedCassette(record, opened);
+  });
+  await retrySync();
+  await syncDialog();
+}
+
+async function syncNow() {
+  if (state.dirty || state.doc && !state.syncRecord) {
+    if (!(await confirmDialog('Kassette abgleichen', 'Die lokale Arbeitsfassung wird geöffnet. Möchtest du die aktuelle Ansicht verlassen? Exportiere ungespeicherte Änderungen vorher.', 'Abgleichen'))) return;
+  }
+  const original = state.doc;
+  await syncLock(async () => {
+    const working = await syncStore.read();
+    const outcome = await exchangeCassette(working, cloud);
+    if (outcome.record && (outcome.status === 'sent' || state.doc === original)) await syncStore.save(outcome.record);
+    if (state.doc !== original) return;
+    const record = outcome.record ?? working;
+    if (record) showSyncedCassette(record, outcome.opened ?? await checkedCassette(record.bytes));
+    syncStatus = outcome.status === 'conflict' ? 'Versionskonflikt. Beide Fassungen sind erhalten.'
+      : record ? 'Abgleich abgeschlossen.' : 'In der Cloud ist noch keine Kassette. Öffne oder erstelle zuerst eine Kassette.';
+  });
+  await syncDialog();
+}
+
+async function retrySync() {
+  if (!cloud.signedIn() || !navigator.onLine) return;
+  try {
+    await syncLock(async () => {
+      const working = await syncStore.read();
+      if (!working?.operation) return;
+      const outcome = await exchangeCassette(working, cloud, { pull: false });
+      if (outcome.status === 'conflict') {
+        syncStatus = 'Versionskonflikt. Beide Fassungen sind erhalten.';
+      } else {
+        await syncStore.save(outcome.record);
+        if (sameRevision(working, state.syncRecord)) {
+          state.syncRecord = outcome.record;
+          updateChip();
+        }
+        syncStatus = 'Abgleich abgeschlossen.';
+      }
+    });
+  } catch (error) {
+    syncStatus = `Kassette lokal gesichert. ${error.message}`;
+  }
+  $('#sync-button').title = syncStatus;
+}
+
+async function syncVersions() {
+  const working = await syncStore.read();
+  if (!working?.operation) return syncDialog();
+  const remote = await syncLock(() => remoteCassette(cloud));
+  if (remote.revision === working.revision) return syncDialog('Kein Versionskonflikt. Wähle «Jetzt abgleichen».');
+  openDialog(`<h2>Zwei Fassungen der Kassette</h2>
+    <p>Lokale Fassung auf Basis von Revision ${working.revision}. In der Cloud liegt Revision ${remote.revision}.</p>
+    <p>Vor dem Wechsel sichern wir die lokale Fassung zusätzlich in diesem Browser. Bei einem Upload bleibt die bisherige Cloud-Fassung im Cloud-Verlauf.</p>
+    <div class="dialog-buttons">
+      <button type="button" id="export-local-version">Lokale Fassung herunterladen</button>
+      <button type="button" id="export-cloud-version">Cloud-Fassung herunterladen</button>
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" data-action="close-dialog">Abbrechen</button>
+      <button type="button" data-action="sync-use-cloud">Cloud-Fassung übernehmen</button>
+      <button type="button" data-action="sync-use-local">Lokale Fassung hochladen</button>
+    </div>`, { wide: true });
+  $('#export-local-version').onclick = () => download(working.bytes, 'budget-lokal.budget', 'application/octet-stream');
+  $('#export-cloud-version').onclick = () => download(remote.bytes, 'budget-cloud.budget', 'application/octet-stream');
+  for (const button of dialog.querySelectorAll('[data-action^="sync-use-"]')) {
+    button.dataset.revision = remote.revision;
+    button.dataset.operation = working.operation;
+  }
+}
+
+async function resolveSync(choice, { revision, operation }) {
+  if (!(await mayDiscard())) return;
+  const original = state.doc;
+  await syncLock(async () => {
+    const working = await syncStore.read();
+    const remote = await remoteCassette(cloud);
+    if (working?.operation !== operation || remote.revision !== Number(revision) || state.doc !== original) {
+      throw new Error('Eine Fassung hat sich geändert. Öffne den Vergleich erneut.');
+    }
+    await syncStore.backup(working);
+    const record = choice === 'cloud'
+      ? { bytes: remote.bytes, revision: remote.revision, operation: null }
+      : pendingCassette(working.bytes, remote.revision);
+    await syncStore.save(record);
+    if (state.doc === original) showSyncedCassette(record, choice === 'cloud' ? remote.opened : await checkedCassette(record.bytes));
+    syncStatus = choice === 'cloud' ? 'Cloud-Fassung übernommen.' : 'Lokale Fassung für den Abgleich vorgemerkt.';
+  });
+  if (choice === 'local') await retrySync();
+  await syncDialog();
+}
+
 // ---------------------------------------------------------------- actions
 
 const actions = {
+  sync: () => syncDialog(),
+  'sync-login': syncLogin,
+  'sync-logout': async () => {
+    await syncLock(async () => {
+      try { await cloud.signOut(); } catch { /* The local session has already been removed. */ }
+    });
+    await syncDialog('Abgemeldet. Die lokale Kassette bleibt auf diesem Gerät.');
+  },
+  'sync-open': openLocalSync,
+  'sync-start': startSync,
+  'sync-now': syncNow,
+  'sync-versions': syncVersions,
+  'sync-use-cloud': (data) => resolveSync('cloud', data),
+  'sync-use-local': (data) => resolveSync('local', data),
+  'sync-export-backup': ({ id }) => {
+    const backup = syncBackups.find((version) => version.id === id);
+    if (backup) download(backup.bytes, 'budget-sicherung.budget', 'application/octet-stream');
+  },
   'close-dialog': () => closeDialog(),
   async new() {
     if (!(await mayDiscard())) return;
@@ -1297,6 +1557,12 @@ applyTheme(['light', 'dark'].includes(settings.get('theme')) ? settings.get('the
 if (['budget', 'pots', 'report'].includes(settings.get('view'))) state.view = settings.get('view');
 $('#version').textContent = `Version ${VERSION}.`;
 $('#app-version').textContent = VERSION_LABEL;
+if (cloud) {
+  $('#sync-button').hidden = false;
+  $('#sync-footer').hidden = false;
+  $('#local-footer').hidden = true;
+  window.addEventListener('online', retrySync);
+}
 
 // "#beispiel" opens the invented example right away, "#beispiel-bericht" its report (for showing and for print tests).
 if (location.hash.startsWith('#beispiel')) {
@@ -1310,4 +1576,13 @@ if (location.hash.startsWith('#beispiel')) {
   render();
   document.documentElement.dataset.ready = 'true';
   if (draftEnabled()) loadDrafts().then(() => { if (!state.doc) render(); });
+  if (cloud) syncStore.read().then(async (record) => {
+    if (!record) return;
+    const opened = await checkedCassette(record.bytes);
+    if (state.doc || dialog.open) return;
+    showSyncedCassette(record, opened);
+    await retrySync();
+  }).catch((error) => {
+    $('#sync-button').title = error.message;
+  });
 }

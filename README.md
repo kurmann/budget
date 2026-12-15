@@ -47,6 +47,10 @@ ist, zeigt sein letzter Abgleich mit dem tatsächlichen Bestand. Das steht auch 
 - **CSV:** Budgetposten und das Journal je Topf, mit Semikolon und UTF-8-BOM für Excel und Numbers.
 - **Beispiel laden:** ein neutraler, erfundener Bestand zum Ausprobieren.
 
+### Optionaler Kassettenabgleich
+
+Der [getrennte Pilot-Build](docs/kassetten-abgleich.md) verbindet eine lokale Arbeitsfassung mit einer privaten, gemeinsamen Kassette. Die hier beschriebene Standardausgabe arbeitet weiterhin ohne Netzverbindung.
+
 ### Speichern je nach Browser
 
 - **Chrome, Edge:** «Speichern» schreibt nach einmaliger Erlaubnis in dieselbe Datei zurück (File System Access API).
