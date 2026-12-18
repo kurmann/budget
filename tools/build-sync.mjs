@@ -48,7 +48,12 @@ await writeFile(new URL('index.html', output), html);
 
 if (endpoint) {
   const {authorizationServer}=await import('../server/metadata.js');
-  const metadata=authorizationServer(endpoint+'/functions/v1/budget-mcp');
+  const {ORIGIN}=await import('../js/core/passkeys.js');
+  const metadata=authorizationServer(ORIGIN+'/mcp');
+  const worker=await readFile(new URL('server/proxy.js',root),'utf8');
+  await writeFile(new URL('_worker.js',output),worker.replace('export async function proxy','async function proxy').replace('__APP_ORIGIN__',ORIGIN).replace('__BACKEND_ORIGIN__',endpoint));
+  const include=['/api','/mcp','/.well-known/oauth-protected-resource'].flatMap(path=>[path,path+'/*']);
+  await writeFile(new URL('_routes.json',output),JSON.stringify({version:1,include,exclude:[]}));
   await mkdir(new URL('.well-known/',output));
   await writeFile(new URL('.well-known/oauth-authorization-server',output),JSON.stringify(metadata));
   const page=await readFile(new URL('server/connect.html',root),'utf8');

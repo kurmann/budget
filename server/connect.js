@@ -2,7 +2,7 @@ import {credentialFor, ORIGIN} from './js/core/passkeys.js';
 const $=s=>document.querySelector(s);
 const base=$('meta[name=endpoint]').content;
 const key=$('meta[name=publishable]').content;
-const resource=base+'/functions/v1/budget-mcp';
+const resource=ORIGIN+'/mcp';
 const p=new URLSearchParams(location.search);
 const client=p.get('client_id'),redirect=p.get('redirect_uri'),state=p.get('state'),challenge=p.get('code_challenge');
 const isLocal=client==='finanzwerkstatt-desktop' && /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/callback$/.test(redirect);
@@ -30,7 +30,7 @@ function finish(fields) {
   location.replace(url.href);
 }
 async function post(path,body,token) {
-  const res=await fetch(base+path,{method:'POST',redirect:'error',cache:'no-store',
+  const res=await fetch((path.startsWith('/auth/')?base:ORIGIN)+path,{method:'POST',redirect:'error',cache:'no-store',
     headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:JSON.stringify(body)});
   if (!res.ok) throw new Error('Zugriff abgelehnt ('+res.status+').');
@@ -46,7 +46,7 @@ async function confirm(revoke) {
     const {challenge_id,options}=await post('/auth/v1/passkeys/authentication/options',{});
     const credential=await credentialFor(options);
     const {access_token}=await post('/auth/v1/passkeys/authentication/verify',{challenge_id,credential});
-    const {code}=await post('/functions/v1/budget-mcp/'+(revoke?'revoke':'approve'),
+    const {code}=await post('/mcp/'+(revoke?'revoke':'approve'),
       revoke?{}:{client,redirect,challenge,write,resource},access_token);
     if (revoke) status.textContent='Alle Chat-Zugriffe für dein Konto wurden widerrufen.';
     else { status.textContent='Freigegeben. Zurück zum Chat …';finish({code}); }

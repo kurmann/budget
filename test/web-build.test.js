@@ -23,8 +23,14 @@ test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeic
   });
   const meta=JSON.parse(await readFile(join(dir,'dist/.well-known/oauth-authorization-server'),'utf8'));
   assert.equal(meta.issuer,'https://finanzen.kurmann.swiss');
-  assert.equal(meta.token_endpoint,'https://example.supabase.co/functions/v1/budget-mcp/token');
-  events.fetch({request:{method:'GET',mode:'navigate',url:scope+'connect'},respondWith:()=>assert.fail()});
+  assert.equal(meta.token_endpoint,'https://finanzen.kurmann.swiss/mcp/token');
+  const routes=JSON.parse(await readFile(join(dir,'dist/_routes.json'),'utf8'));
+  assert.ok(routes.include.includes('/mcp') && routes.include.includes('/api/*'));
+  const worker=await readFile(join(dir,'dist/_worker.js'),'utf8');
+  assert.ok(worker.includes(meta.issuer) && worker.includes('https://example.supabase.co'));
+  for (const path of ['connect','mcp','api/v1/projects/x/pots','.well-known/oauth-protected-resource/mcp'])
+    for (const mode of ['navigate','cors'])
+      events.fetch({request:{method:'GET',mode,url:scope+path},respondWith:()=>assert.fail()});
   let task;
   events.install({waitUntil:p=>{task=p;}});
   await task;

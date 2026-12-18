@@ -1,3 +1,4 @@
+import {proxy} from '../server/proxy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -53,8 +54,9 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   };
   const connect=async authorization=>{
     const sdk=new Client({name:'test',version:'1'});
-    const transport=new StreamableHTTPClientTransport(new URL(resource),{requestInit:{headers:{authorization}},
-      fetch:async(url,opts)=>chat(new Request(url,opts),deps)});
+    const transport=new StreamableHTTPClientTransport(new URL(ORIGIN+'/mcp'),{requestInit:{headers:{authorization}},
+      fetch:async(url,opts)=>proxy(new Request(url,opts),ORIGIN,new URL(resource).origin,
+        (target,init)=>chat(new Request(target,{...init,duplex:'half'}),deps))});
     await sdk.connect(transport);t.after(()=>sdk.close());
     return sdk;
   };
