@@ -1,1 +1,14 @@
-FW-PLATTFORM-20261218 · Codex MacBook · codex/plattform · active · Direktrelease inklusive FW-API und FW-AUSGABEN durch Codex laut Nachtauftrag. OAuth, Sync, Komponenten und CI. Basis d96ed37.
+id: FW-PLATTFORM-20261218
+backlog_id: FW-PLATTFORM-20261218
+manager: codex-macbook
+machine: macbook
+topic: Freigaben, Abgleich und unabhängige Releases
+branch: codex/plattform
+base_commit: d96ed37
+base_version: 0.5.0
+bump: minor
+mode: direct
+status: released
+updated_at: 2026-12-18
+
+Direktrelease mit FW-API und FW-AUSGABEN. v0.6.0 Build 3 e8a42d3, Betriebsanleitung f0732d5. 68 Node-, 6 Swift-Tests, drei Deno-Prüfungen. Signiertes Apphouse und Benutzerinstallation. Cloudflare Pages main live, API und MCP manuell veröffentlicht, Migration chat-refresh.sql angewendet. Anonym 401, ungültige Verlängerung 400. Actions 50402009350 grün, Edge-Schritt übersprungen. Offen: CI-Zugang für Supabase, erneute Zustimmung im Plugin und produktiver Lesetest über den Tokenwechsel. Kein Hintergrunddienst beauftragt.

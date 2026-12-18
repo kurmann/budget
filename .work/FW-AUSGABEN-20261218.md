@@ -8,7 +8,7 @@ base_commit: dc5479e
 base_version: 0.5.0
 bump: minor
 mode: direct
-status: integrating
+status: released
 updated_at: 2026-12-18
 
 Auftrag Patrick nach FW-API-20261218. Bestehende MCP-Verbindungen erhalten.
@@ -25,3 +25,4 @@ list_plans nach erneuter Autorisierung live erfolgreich. Neue Werkzeuge im
 ChatGPT-Konto noch nicht sichtbar. Echte Chat-Datei, neue Schreibvorgänge
 im Cloud-Chat und Mac-Cloud-Rundlauf separat prüfen. Kein Release-Tag.
 Nachtauftrag 18.12.2026 ersetzt die Testbau-Abnahme durch direkten Release mit FW-PLATTFORM-20261218.
+18.12.2026 Direktrelease v0.6.0 (3) e8a42d3 mit FW-PLATTFORM-20261218, Plugin-Freigabe und Lesetest für die zusätzlichen Rechte separat.
