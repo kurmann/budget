@@ -1,14 +1,18 @@
 // Prepare a static, optionally sync-enabled build without changing the offline source page.
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises';
+
+import { createHash } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const output = new URL('dist/', root);
 const endpoint = process.env.BUDGET_SUPABASE_URL;
 const key = process.env.BUDGET_SUPABASE_PUBLIC_KEY;
+const project = process.env.BUDGET_PROJECT_ID;
 
 if (Boolean(endpoint) !== Boolean(key)) throw new Error('Setze beide Supabase-Variablen.');
 let html = await readFile(new URL('index.html', root), 'utf8');
 if (endpoint) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project ?? '')) throw new Error('BUDGET_PROJECT_ID muss die UUID des freigegebenen Projekts sein.');
   const url = new URL(endpoint);
   if (!['https:', 'http:'].includes(url.protocol) || (url.protocol !== 'https:' && url.hostname !== 'localhost')
     || url.origin !== endpoint || !/^https?:\/\/[a-z0-9.:-]+$/i.test(endpoint)) {
@@ -22,11 +26,49 @@ if (endpoint) {
   html = html.replace("base-uri 'none';", `base-uri 'none'; connect-src ${url.origin};`)
     .replace('<meta name="color-scheme"', `<meta name="budget-sync-url" content="${url.origin}">
   <meta name="budget-sync-key" content="${key}">
+  <meta name="budget-sync-project" content="${project}">
   <meta name="color-scheme"`);
 }
 
+await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 for (const folder of ['css', 'js']) {
   await cp(new URL(`${folder}/`, root), new URL(`${folder}/`, output), { recursive: true });
 }
+html = html.replace("base-uri 'none';", "base-uri 'none'; worker-src 'self';")
+  .replace('<meta name="color-scheme"', '<meta name="budget-offline-shell" content="on"><meta name="color-scheme"');
 await writeFile(new URL('index.html', output), html);
+
+await writeFile(new URL('_headers', output), `/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Cache-Control: no-cache
+`);
+
+const assets = ['index.html'];
+async function walk(folder) {
+  for (const entry of await readdir(new URL(folder, output), { withFileTypes: true })) {
+    const path = `${folder}${entry.name}`;
+    if (entry.isDirectory()) await walk(path + '/');
+    else assets.push(path);
+  }
+}
+await walk('js/'); await walk('css/');
+const digest = createHash('sha256');
+for (const path of assets.sort()) digest.update(await readFile(new URL(path, output)));
+const cache = `budget-shell-${digest.digest('hex').slice(0, 20)}`;
+await writeFile(new URL('sw.js', output), `const CACHE = ${JSON.stringify(cache)};
+const ASSETS = ${JSON.stringify(assets)};
+const urls = ASSETS.map(path => new URL(path, self.registration.scope).href);
+self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(urls))));
+self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('budget-shell-') && key !== CACHE).map(key => caches.delete(key))))));
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  url.search = ''; url.hash = '';
+  const target = event.request.mode === 'navigate' ? new URL('index.html', self.registration.scope).href : url.href;
+  if (!urls.includes(target)) return;
+  event.respondWith(caches.open(CACHE).then(cache => cache.match(target)).then(response => response || fetch(event.request)));
+});
+`);

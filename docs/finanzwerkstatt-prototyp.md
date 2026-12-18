@@ -1,0 +1,115 @@
+# Finanzwerkstatt: erster vollständiger Ablauf
+
+Auftrag `FW-DATEISYNC-20261218`, Modus Prototyp/Testbau, kein Produktrelease.
+Architektur: Atelier ADR-0127. Fachformat und Prüfungen gehören in dieses Repo.
+
+## Bestand und bestätigter Umfang
+
+Die App ist `kurmann/budget` (0.4.0). Der Zweig `codex/kassetten-sync` ist ein ZIP-Pilot.
+Eine separate lokale Finanzwerkstatt-App gab es vor diesem Auftrag nicht. Der Ordner
+`~/Finanzwerkstatt` enthält persönliche Dokumente, keinen Quellcode; diese Dokumente
+werden nicht als Testdaten verwendet.
+
+Patrick bestätigt am 18.12.: **eine gemeinsame Haushaltskassette mit mehreren Töpfen**.
+Mac-App und Web zuerst, MCP danach. Die spätere Adresse ist `finanzen.kurmann.swiss`;
+für die Probe genügt `pages.dev`. Cloudflare-Konto und Supabase-Projekt sind noch nicht eingerichtet.
+
+## Fachmodell und gemeinsame Oberfläche
+
+Eine Arbeit ist ein Haushalt, identifiziert durch `doc.id` / `Process-Identifier`.
+Töpfe (z.B. Haushalt, Velo, Anschaffungen) sind Teile dieses einen Dokuments, keine
+separaten Cloud-Projekte. Alle Projektmitglieder dürfen den ganzen freigegebenen Haushalt
+lesen und bearbeiten. Feinere Rollen und Freigaben einzelner Töpfe sind nicht Teil des Prototyps.
+
+Die vorhandene Budgetlogik (`model`, `schema`, `pots`, `budget`) gilt unverändert.
+Beträge sind Rappen. Planung, Wunsch und gebuchte Ausgabe sind unterschiedliche Einträge.
+Eine Offerte wird an Planung oder Wunsch angehängt und erzeugt keine tatsächliche Ausgabe.
+
+Die Swift-Mac-App bettet die vorhandene Budget-Oberfläche mit WebKit ein. Es gibt keinen
+Node- oder Webserver als Laufzeitvoraussetzung. Die Mac-Speicherung nutzt den vorhandenen
+Swift-Baustein `Cassette` zur Prüfung; der bestehende Budget-Serializer liefert die Dateien.
+Es ist ein nativer Mac-Rahmen mit gemeinsamer Web-Oberfläche, noch keine vollständige SwiftUI-Neugestaltung.
+
+## Drei Speicherorte
+
+- **Mac:** vollständige echte BagIt-Ordner unter dem bewusst gewählten Arbeitsordner.
+  Jede Speicherung baut zunächst einen neuen vollständigen Stand unter `Stände/<UUID>/Haushalt.budget`.
+  Erst nach Prüfsummenprüfung wird `.finanzwerkstatt/working.json` atomar ersetzt.
+  Ein Prozessabbruch vor diesem Schritt lässt den bisherigen Stand gültig. Alte Generationen
+  bleiben erhalten, keine automatische Löschung. Wiederherstellung liest die Dateien des BagIt-Ordners.
+  Eine lokale Dateisperre und Generationserwartung verhindern stilles Überschreiben durch einen zweiten Schreiber.
+- **Browser:** IndexedDB mit vollständigen Kassettenbytes und ausstehender Vorgangskennung.
+  Das ist kein Finder-Arbeitsordner. Abmelden entfernt den Browserbestand nicht.
+  Website-Daten löschen entfernt die lokale Browserkopie. Vollständiger Export bleibt möglich.
+- **Cloud:** private, projektweise getrennte Dateien in Supabase Storage und vollständige
+  Dateiverzeichnisse in PostgreSQL. Die Cloud enthält keine öffentliche Finanzseite.
+  Cloudflare liefert öffentlichen Programmcode; Finanzdaten werden erst nach Authentifizierung und Mitgliedschaft gelesen.
+
+Speichern ist bewusst. Die Anzeige meldet Ungespeichertes, lokale Sicherung und ausstehenden
+Abgleich getrennt. Neustart erhält erfolgreich gespeicherte Änderungen; ungespeicherte Eingaben
+werden nicht als gesichert behauptet. Im Browser hält ein Service Worker nur die statische Oberfläche
+für einen späteren Offline-Start, niemals Supabase-Antworten oder Anmeldedaten.
+
+## Datei- und Revisionsvertrag
+
+`budget-files/1` besteht aus einer vollständigen Liste `{path, sha256, size}`.
+Relative NFC-Pfade sind eindeutig; absolute Pfade, `..`, Steuerzeichen und doppelte Pfade werden abgewiesen.
+Jede Datei einschliesslich BagIt-Etikett und Manifesten besitzt einen vollständigen SHA-256.
+Storage-Schlüssel: `<Projekt-UUID>/<SHA-256>`. Gleicher Hash in einem anderen Projekt erteilt keine Rechte.
+
+Der Client fragt vorhandene geprüfte Hashes ab und lädt nur fehlende Inhalte hoch.
+Der Server hasht den Upload, speichert unveränderlich, liest zurück, prüft und registriert erst dann
+seine Verfügbarkeit. Ein Abbruch zwischen Storage und Registrierung wird durch Wiederholung repariert.
+Das frühere 4-MiB-ZIP-Limit entfällt. Die Probe verwendet 50 MiB je einzelner Datei als explizite
+Server-/Bucket-Grenze; kein Gesamtlimit von 4 MiB. Grössere Dateien benötigen später Streaming/TUS.
+
+Vor Freigabe rekonstruiert der Server die ganze Kassette und verwendet die bestehende Budgetvalidierung
+und BagIt-Prüfung. Der Prototyp liest hierfür serverintern noch alle Dateien; zwischen Client und Cloud
+werden unveränderte Belege nicht neu hochgeladen. Eine spätere Optimierung der serverinternen Lesemenge
+ändert den Vertrag nicht.
+
+Die SQL-Funktion sperrt die Projektzeile, prüft die erwartete Revision und die registrierten Dateien
+und veröffentlicht die neue Revision in derselben Transaktion. Die Dokumentkennung bleibt gebunden.
+Eine Vorgangs-UUID bindet Ausgangsrevision und Dateiverzeichnis: Wiederholung liefert dasselbe Ergebnis,
+eine andere Nutzlast mit derselben UUID wird abgewiesen, auch nach weiter fortgeschrittener Cloud-Revision.
+
+Ein Konflikt wird als eigene Operation mit vollständigem Dateiverzeichnis serverseitig aufbewahrt;
+aktuelle und abgelehnte Fassung bleiben abrufbar. Die Oberfläche bietet zusätzlich beide Exporte
+und eine lokale Sicherung vor der menschlichen Entscheidung. Kein automatisches Zusammenführen.
+Keine automatische Bereinigung von alten Revisionen, Konflikten oder unreferenzierten Uploads in der Probe.
+Speicherverbrauch ist deshalb zu beobachten, bevor echte Bestände folgen.
+
+## Zugriff
+
+Supabase Auth sendet E-Mail-Einmalcodes, keine offene Registrierung (`create_user:false`).
+Die Edge Function prüft jede Sitzung über Auth und für jede Aktion die Projektmitgliedschaft.
+Die privaten Tabellen und die privilegierte RPC sind für `anon` und `authenticated` nicht zugänglich.
+Der private Storage-Bucket hat keine Browser-Lese-/Schreibpolicy; Dateien werden über den authentifizierten
+Serverzugang ausgeliefert. Service-Role-Schlüssel bleibt ausschliesslich in der Edge-Umgebung.
+Die Build-Variablen enthalten nur URL, Publishable-/anon-Key und Projekt-UUID.
+
+## Kompatibilität und Archivierung
+
+`.budget` bleibt ZIP-Verpackung desselben BagIt-Ordners, `.budgetkassette` bleibt lesbar.
+Die Form `budget/1` wird nicht gebrochen; alte 0.2.1-Probe bleibt im Test.
+Die Erweiterung ist minor; keine Release-Version wird im Feature vorweg hochgezählt.
+Cloud-Synchronisation ist keine Archivquittung. Vollständiger Export und Manifestprüfung
+sind vorhanden; eine operative Archivar-Übergabe, Versiegelungsoberfläche und Aufbewahrungsregeln
+für reguläre Archivierung bleiben gesondert zu ergänzen. Es wird kein echtes Archivmedium beschrieben.
+
+## Späterer Chat-Zugang
+
+Lokal bleibt CLI-Interop die Grundlage. Im Web folgt ein eigener MCP-Adapter mit persönlichen
+Projektberechtigungen, nicht Supabases Entwickler-MCP. Geplante Fachaktion: Anschaffung/Planung
+mit Beleg erfassen, feste Herkunftskennung gegen doppelte Übermittlung, fachliche Prüfung und
+klare Quittung. Kein automatischer Chat-Zugriff, kein MCP und keine App-interne KI in dieser Etappe.
+
+## Entwicklung
+
+`npm ci`, `npm test`, `npm run build` bauen/prüfen das Web. `xcodegen generate` erzeugt das
+Mac-Projekt aus `project.yml`; `scripts/testbau.sh` übernimmt Build, eingebettete Ressourcen,
+CLI und stabile Signatur. `scripts/testbau.sh --keep` baut ohne Öffnen.
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` prüft lokale Speichertransaktionen.
+Die CLI im Bundle bietet `list <Arbeitsordner>` und `check <Kassettenordner>` (JSON, nur lesend).
+
+Aktuelle Prüfungsebenen und offene Live-Prüfungen: `docs/pruefbericht-FW-DATEISYNC-20261218.md`.

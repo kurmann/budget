@@ -14,6 +14,7 @@ import {
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from './core/pots.js?v=0.4.0';
 import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.4.0';
+import { nativeBackend, nativeExport } from './core/native-store.js?v=0.4.0';
 import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.4.0';
 import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
 
@@ -328,6 +329,11 @@ async function draftsDialog() {
 // ---------------------------------------------------------------- open and save
 
 function download(content, name, type) {
+  if (globalThis.budgetNative) {
+    new Blob([content], { type }).arrayBuffer().then(buffer => nativeExport(globalThis.budgetNative, new Uint8Array(buffer), name))
+      .catch(error => showMessage('Nicht exportiert', [error.message]));
+    return;
+  }
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(link);
@@ -375,6 +381,7 @@ $('#file-input').addEventListener('change', (event) => {
 
 async function save(saveAs) {
   if (!state.doc) return;
+  if (globalThis.budgetNative && !state.syncRecord && !saveAs) return startSync();
   if (state.syncRecord && !saveAs) return saveSyncedCassette();
   let bytes;
   try {
@@ -496,8 +503,9 @@ function startView() {
   return `<div class="start">
     <h1>Budget</h1>
     <p>Ein Haushaltsbudget mit Einnahmen und Budgetposten, dazu Töpfe mit Journal, Vorausplanung und Wunschliste.</p>
-    <p>Die App läuft ganz im Browser. Die Daten sind eine Datei auf deinem Gerät, die Budgetkassette: Du öffnest sie hier,
-       arbeitest und speicherst sie wieder. Im Browser bleibt nichts zurück, ausser du schaltest oben den Entwurf ein, und nichts wird irgendwohin geschickt.</p>
+    <p>${nativeBridge ? 'Die Mac-App speichert eine vollständige Haushaltskassette als lokalen BagIt-Ordner. Du kannst alle Einträge ohne KI erfassen und als ZIP weitergeben.'
+      : cloud ? 'Die Arbeitsfassung bleibt in diesem Browser gespeichert. Nach der Anmeldung kannst du die ausdrücklich freigegebene Haushaltskassette abgleichen und vollständig exportieren.'
+        : 'Öffne eine Budgetkassette, arbeite darin und speichere sie wieder. Optional hält dieser Browser einen Entwurf bereit.'}</p>
     <div class="buttons">
       <button type="button" class="primary" data-action="open">Kassette öffnen</button>
       <button type="button" data-action="new">Neues Budget</button>
@@ -511,6 +519,7 @@ function startView() {
 /** Where the browser cannot write back into the file, say what "Speichern" does, as long as something is unsaved. */
 function saveNotice() {
   if (!state.dirty || window.showSaveFilePicker) return '';
+  if (nativeBridge || state.syncRecord) return `<p class="notice no-print">Ungespeichert. «Speichern» sichert die Änderungen ${nativeBridge ? 'im lokalen BagIt-Arbeitsordner' : 'in diesem Browser'}.</p>`;
   return `<p class="notice no-print">Ungespeichert. Dieser Browser kann nicht in die Datei zurückschreiben: «Speichern» (Cmd-S) lädt eine
     neue Kopie herunter. Lege sie an den Platz der alten und ersetze sie.</p>`;
 }
@@ -724,8 +733,9 @@ function updateChip() {
   if (!state.doc) return;
   let text = state.fileName ? `gespeichert: ${state.fileName}` : 'noch nicht gespeichert';
   if (state.syncRecord) text = state.syncRecord.operation
-    ? 'lokal gesichert · Abgleich ausstehend'
-    : `lokal gesichert · Cloud-Revision ${state.syncRecord.revision}`;
+    ? (nativeBridge ? 'BagIt lokal gesichert · Abgleich ausstehend' : 'im Browser gesichert · Abgleich ausstehend')
+    : `gesichert ${nativeBridge ? 'im BagIt-Ordner' : 'im Browser'} · Cloud-Revision ${state.syncRecord.revision}`;
+  if (state.syncRecord && nativeBridge && !cloud) text = 'BagIt lokal gesichert · Cloud nicht eingerichtet';
   if (state.dirty) {
     text = `ungespeichert seit ${clock(state.dirtySince)}`;
     if (draftEnabled()) text += state.draftError ? ' · Entwurf nicht gesichert' : state.draftSavedAt ? ` · Entwurf gesichert ${clock(state.draftSavedAt)}` : '';
@@ -1117,15 +1127,19 @@ function viewAttachment(table, entryId, sha256) {
 
 // ---------------------------------------------------------------- cassette sync
 
+const nativeBridge = globalThis.budgetNative;
 const syncUrl = $('meta[name="budget-sync-url"]')?.content;
 const cloud = syncUrl
-  ? createCloud({ url: syncUrl, key: $('meta[name="budget-sync-key"]').content })
+  ? createCloud({ url: syncUrl, key: $('meta[name="budget-sync-key"]').content, project: $('meta[name="budget-sync-project"]').content })
   : null;
-const syncStore = syncUrl && createSyncStore(idbBackend(globalThis.indexedDB, `budget-abgleich:${syncUrl}`));
+const projectKey = $('meta[name="budget-sync-project"]')?.content ?? 'local';
+const syncStore = (syncUrl || nativeBridge) && createSyncStore(nativeBridge
+  ? nativeBackend(nativeBridge) : idbBackend(globalThis.indexedDB, `budget-dateiabgleich:${syncUrl}:${projectKey}`));
 let syncBackups = [];
 let syncStatus = '';
 
 function syncLock(job) {
+  if (nativeBridge) return nativeBridge.lock(job);
   if (!navigator.locks) throw new Error('Dieser Browser unterstützt den sicheren Kassettenabgleich nicht.');
   return navigator.locks.request(`budget-abgleich:${syncUrl}`, job);
 }
@@ -1160,7 +1174,7 @@ async function saveSyncedCassette() {
           state.dirtySince = null;
           removeDraft(source.id);
         }
-        updateChip();
+        render();
       }
     });
     await retrySync();
@@ -1172,17 +1186,20 @@ async function saveSyncedCassette() {
 async function syncDialog(message = syncStatus) {
   const working = await syncStore.read();
   syncBackups = await syncStore.backups();
-  const signedIn = cloud.signedIn();
-  openDialog(`<h2>Kassettenabgleich</h2>
+  const signedIn = cloud?.signedIn();
+  openDialog(`<h2>Arbeitsfassung und Abgleich</h2>
+    <p>${nativeBridge ? 'Lokaler BagIt-Arbeitsordner auf diesem Mac.' : 'Arbeitsfassung im Browser-Speicher (IndexedDB), kein BagIt-Ordner.'}</p>
+    ${nativeBridge?.workingPath ? `<p>${esc(nativeBridge.workingPath)}</p>` : ''}
+    ${!cloud ? '<p>Cloud-Abgleich noch nicht eingerichtet.</p>' : ''}
     <p class="dialog-text">${esc(message || (working?.operation
       ? 'Die Kassette ist lokal gesichert. Der Abgleich steht noch aus.'
-      : 'Der Abgleich verwendet eine gemeinsame Kassette.'))}</p>
+      : 'Eine gemeinsame Haushaltskassette mit mehreren Töpfen.'))}</p>
     <div class="dialog-buttons">
       ${working ? '<button type="button" data-action="sync-open">Lokale Fassung öffnen</button>' : ''}
       ${signedIn ? `<button type="button" class="primary" data-action="sync-now">Jetzt abgleichen</button>
         <button type="button" data-action="sync-logout">Abmelden</button>
         ${!working && state.doc ? '<button type="button" data-action="sync-start">Diese Kassette synchronisieren</button>' : ''}`
-        : '<button type="button" class="primary" data-action="sync-login">Mit E-Mail anmelden</button>'}
+        : cloud ? '<button type="button" class="primary" data-action="sync-login">Mit E-Mail anmelden</button>' : !working && state.doc ? '<button type="button" class="primary" data-action="sync-start">Im lokalen BagIt-Ordner speichern</button>' : ''}
     </div>
     ${working?.operation && signedIn ? '<p><button type="button" data-action="sync-versions">Bei Konflikt Fassungen vergleichen</button></p>' : ''}
     ${syncBackups.length ? `<h3>Lokale Sicherungen</h3><ul>${syncBackups.map((backup) =>
@@ -1247,7 +1264,7 @@ async function startSync() {
   const attachments = new Map(state.attachments);
   await syncLock(async () => {
     if (await syncStore.read()) throw new Error('In diesem Browser ist schon eine Kassette für den Abgleich geöffnet.');
-    const remote = await cloud.read();
+    const remote = cloud ? await cloud.read() : { revision: 0 };
     if (remote.revision !== 0) throw new Error('In der Cloud liegt bereits eine Kassette. Öffne diese über «Jetzt abgleichen».');
     if (state.problems.length) throw new Error('Speichere und prüfe die Kassette vor dem ersten Abgleich.');
     const bytes = await writeCassette(source, attachments);
@@ -1280,7 +1297,7 @@ async function syncNow() {
 }
 
 async function retrySync() {
-  if (!cloud.signedIn() || !navigator.onLine) return;
+  if (!cloud?.signedIn() || !navigator.onLine) return;
   try {
     await syncLock(async () => {
       const working = await syncStore.read();
@@ -1301,6 +1318,23 @@ async function retrySync() {
     syncStatus = `Kassette lokal gesichert. ${error.message}`;
   }
   $('#sync-button').title = syncStatus;
+}
+
+async function backgroundSync() {
+  await retrySync();
+  if (!cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open || !state.syncRecord) return;
+  const original = state.doc;
+  try {
+    await syncLock(async () => {
+      const working = await syncStore.read();
+      if (working?.operation || !sameRevision(working, state.syncRecord)) return;
+      const outcome = await exchangeCassette(working, cloud);
+      if (outcome.status !== 'received' || state.doc !== original || state.dirty || dialog.open) return;
+      await syncStore.save(outcome.record);
+      showSyncedCassette(outcome.record, outcome.opened);
+      syncStatus = 'Cloud-Stand vollständig geprüft und übernommen.';
+    });
+  } catch (error) { syncStatus = `Lokaler Stand bleibt erhalten. ${error.message}`; }
 }
 
 async function syncVersions() {
@@ -1557,11 +1591,17 @@ applyTheme(['light', 'dark'].includes(settings.get('theme')) ? settings.get('the
 if (['budget', 'pots', 'report'].includes(settings.get('view'))) state.view = settings.get('view');
 $('#version').textContent = `Version ${VERSION}.`;
 $('#app-version').textContent = VERSION_LABEL;
-if (cloud) {
+if (syncStore) {
   $('#sync-button').hidden = false;
   $('#sync-footer').hidden = false;
   $('#local-footer').hidden = true;
-  window.addEventListener('online', retrySync);
+  if (nativeBridge) {
+    $('#sync-button').textContent = 'Arbeitsordner / Abgleich';
+    $('#sync-footer').textContent = 'Gespeichert wird im lokalen BagIt-Arbeitsordner. Cloud-Abgleich erfolgt nur bei eingerichteter Verbindung.';
+  }
+  window.addEventListener('online', backgroundSync);
+  window.addEventListener('focus', backgroundSync);
+  if (cloud) setInterval(backgroundSync, 30_000);
 }
 
 // "#beispiel" opens the invented example right away, "#beispiel-bericht" its report (for showing and for print tests).
@@ -1576,7 +1616,7 @@ if (location.hash.startsWith('#beispiel')) {
   render();
   document.documentElement.dataset.ready = 'true';
   if (draftEnabled()) loadDrafts().then(() => { if (!state.doc) render(); });
-  if (cloud) syncStore.read().then(async (record) => {
+  if (syncStore) syncStore.read().then(async (record) => {
     if (!record) return;
     const opened = await checkedCassette(record.bytes);
     if (state.doc || dialog.open) return;
@@ -1585,4 +1625,11 @@ if (location.hash.startsWith('#beispiel')) {
   }).catch((error) => {
     $('#sync-button').title = error.message;
   });
+}
+
+// Native close protection uses the same unsaved flag as the browser warning.
+globalThis.budgetCanClose = () => !state.dirty;
+
+if ($('meta[name="budget-offline-shell"]') && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.error('Offline-Oberfläche nicht eingerichtet:', error));
 }

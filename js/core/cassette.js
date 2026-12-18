@@ -37,6 +37,9 @@ export class CassetteError extends Error {
 }
 
 export async function sha256Hex(bytes) {
+  if (!globalThis.crypto.subtle && globalThis.budgetNative) {
+    return globalThis.budgetNative.request('sha256', { contents: bytes.toBase64 ? bytes.toBase64() : btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) });
+  }
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -58,7 +61,8 @@ function readme(attachmentCount) {
 Diese Datei ist eine Budgetkassette: ein Haushaltsbudget mit Einnahmen und Budgetposten und beliebig vielen
 Töpfen, je mit Journal, Vorausplanung, Wunschliste und freien Texten. Das Budget ist eine Planung und keine Buchhaltung;
 nachgeführt werden nur die Töpfe. Geschrieben hat sie die Web-App «Budget». Die App läuft
-im Browser und speichert nichts; diese Datei ist der ganze Bestand.
+im Browser oder lokal. Eine Arbeitsfassung kann im Browser oder in einem lokalen BagIt-Ordner liegen.
+Diese Kassette enthält den vollständigen exportierten Bestand einschliesslich aller Belege.
 
 Eine Kassette ist ein Ordner nach BagIt (RFC 8493), hier als ZIP verpackt. Sie lässt sich mit jedem ZIP-Programm
 auspacken und ohne die App lesen: Alle Daten sind Text. Prüfen lässt sie sich im ausgepackten Ordner mit
@@ -172,8 +176,13 @@ export async function writeCassette(doc, attachments = new Map()) {
 function parseManifest(text) {
   const entries = new Map();
   for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
     const match = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line.trimEnd());
-    if (match) entries.set(match[2].normalize('NFC'), match[1].toLowerCase());
+    if (!match || entries.has(match[2]) || /[\\\x00-\x1f]/.test(match[2])
+      || match[2].split('/').some(part => !part || part === '.' || part === '..')) {
+      throw new CassetteError('invalid-data', 'Ungültiges oder mehrdeutiges Prüfsummenmanifest.');
+    }
+    entries.set(match[2].normalize('NFC'), match[1].toLowerCase());
   }
   return entries;
 }
@@ -214,6 +223,7 @@ export async function readCassette(bytes) {
       continue;
     }
     const name = entry.name.slice(prefix.length);
+    if (files.has(name)) problems.push(`${name}: kommt mehrmals in der Kassette vor.`);
     files.set(name, entry.data);
     if (!entry.crcOk) problems.push(`${name}: Die ZIP-Prüfsumme stimmt nicht; die Datei ist beschädigt.`);
   }

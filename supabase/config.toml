@@ -1,0 +1,4 @@
+project_id = "budget-file-prototype"
+
+[functions.budget-files]
+verify_jwt = false

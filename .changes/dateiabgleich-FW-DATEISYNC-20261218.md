@@ -1,0 +1,13 @@
+---
+package: budget
+bump: minor
+---
+
+### Hinzugefügt
+- Finanzwerkstatt-Prototyp für eine Haushaltskassette mit mehreren Töpfen: Mac-Ausgabe mit echtem lokalen BagIt-Arbeitsordner und gemeinsame Budget-Oberfläche.
+- Dateiweise private Cloud-Übertragung, serverseitige Integritäts- und Fachprüfung, atomare Projektrevision, idempotente Wiederholung und Erhalt von Konfliktfassungen.
+- Einrichtung für Supabase und Cloudflare Pages, Offline-Oberfläche und SQL-/Speicherprüfungen mit erfundenen Daten.
+
+### Kompatibilität und Daten
+- Bestehende Budgetkassetten bleiben lesbar, vollständiger ZIP-Export bleibt erhalten. Das 4-MiB-Pilotlimit für Gesamt-ZIPs entfällt.
+- Neuer Cloud-Vertrag getrennt vom alten ZIP-Piloten. Keine automatische Datenmigration oder Löschung. Noch kein Produktrelease und keine Live-Abnahme.

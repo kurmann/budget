@@ -5,3 +5,8 @@ node_modules/
 !test/fixtures/*.budget
 dist/
 .env*
+.build/
+build/
+*.xcodeproj/
+.swiftpm/
+.local/

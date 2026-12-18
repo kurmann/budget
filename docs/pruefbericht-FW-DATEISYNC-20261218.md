@@ -1,0 +1,70 @@
+# Prüfbericht FW-DATEISYNC-20261218
+
+18.12.2026 · Codex MacBook · Zweig `codex/dateiabgleich` · Prototyp/Testbau, kein Release.
+Alle Proben verwenden erfundene Daten. Persönliche Finanzdokumente wurden nicht importiert.
+
+## Implementiert
+
+- Bestehende Fachlogik und Budgetkassetten weiterverwendet, kein neues Buchhaltungsmodell.
+- Mac-App mit eingebetteter Budget-Oberfläche, nativer Dateiauswahl und ZIP-Export.
+- Echter BagIt-Arbeitsordner, vollständige geprüfte Generationen und atomarer Arbeitsvermerk;
+  Neustart, Sperre/Generationserwartung und Schutz bei fehlendem Arbeitsordner.
+- IndexedDB-Arbeitsfassung im Browser und statische Offline-Oberfläche über Service Worker.
+- Fehlende SHA-256-Dateien übertragen, serverseitig zurücklesen und prüfen; erst danach
+  Projekt atomar gegen die erwartete Revision veröffentlichen. Wiederholbare Vorgänge,
+  serverseitig gespeicherte Konfliktfassungen, persönliche Projektberechtigungen.
+- Erneuter Versuch nach Verbindungsrückkehr/Start und alle 30 Sekunden bei eingerichteter Cloud.
+  Saubere lokale Stände können einen geprüften Cloud-Stand übernehmen; offene Formulare und ungespeicherte
+  Änderungen werden dabei erhalten. Bei Konflikt entscheidet der Mensch.
+- SQL-Migration, Edge Function und Pages-Build vorbereitet. Noch kein Cloud-Projekt konfiguriert.
+
+## Lokal automatisiert geprüft
+
+- `npm test`: 50 Tests bestanden, einschliesslich sechs SQL-/Protokoll-Unterproben.
+- Das tatsächliche SQL aus `supabase/file-sync.sql` wurde in **PGlite (PostgreSQL/WASM)** ausgeführt.
+  Das ist keine ersetzende SQL-Mock-Implementierung; Auth-/Storage-Tabellen und Rollen wurden
+  für die lokale Prüfung minimal bereitgestellt. Die Dateiablage ist ein isolierter Speicheradapter.
+- Abbruch nach Teilupload: keine Freigabe; Wiederholung nutzt registrierte Dateien weiter.
+- Verlorene Freigabeantwort: gleiche Vorgangskennung ergibt dieselbe Revision, auch nach Fortschritt.
+- Journaländerung: vorhandener Anhang nicht erneut hochgeladen.
+- Neuer erfundener PDF-Beleg über 5 MiB: einmal gespeichert, danach vollständig exportiert.
+- Zwei Fassungen derselben Ausgangsrevision: eine aktuell, eine als Konflikt samt Dateien erhalten.
+- Zwei berechtigte Personen; drittes Konto, fremdes Projekt und widerrufene Mitgliedschaft abgewiesen.
+- Browserrolle kann private Tabellen und privilegierte SQL-Funktion nicht direkt aufrufen.
+- Pfade, doppelte Einträge, Form, Dateigrössen, SHA-256 und Wiederverwendung einer Vorgangs-ID
+  mit anderer Nutzlast werden geprüft.
+- Bestehende Tests einschliesslich einer Budgetkassette von 0.2.1 bestanden.
+- `swift test`: 4 Tests bestanden; lokale Generationen, erneutes Öffnen, veralteter Schreiber, fehlerhafter Schreibversuch,
+  manipulierte Kassette, unzulässiger Pfad und fehlender Arbeitsordner geprüft.
+- `deno check supabase/functions/budget-files/index.ts`: bestanden.
+- Signierter Mac-Testbau gebaut, CLI eingebettet; `codesign --verify --deep --strict` und Atelier-Fingerabdruck geprüft.
+
+## Tatsächlich am laufenden Mac/Browser geprüft
+
+- Mac-App mit isoliertem Ordner `.local/probe` geöffnet, erfundenen Beispielhaushalt gespeichert.
+- Titel manuell geändert, gespeichert, App vollständig beendet und neu gestartet:
+  «Offline-Probe Haushalt» samt Daten aus echtem BagIt-Ordner wiederhergestellt.
+- Ohne KI «Probe: Ofenrohr-Anschaffung» mit 18.50 CHF im Topf Anschaffungen geplant;
+  nach Speicherung steht der Eintrag in `plan.jsonl`, nicht im Journal.
+- Vollständige `.budget` aus nativem Speicherdialog exportiert, mit dem bestehenden Import-/Prüfwerkzeug
+  geöffnet; Manifest (10 Payload-Dateien) und Tagmanifest (4 Tag-Dateien) unabhängig mit `shasum` geprüft.
+- Lokale Browser-Probe unter `127.0.0.1`: vollständige Arbeitsfassung in echter IndexedDB gesichert,
+  Seite neu geladen und Arbeitsfassung wieder geöffnet. Danach Webserver abgeschaltet, Seite erneut
+  geladen: statische Oberfläche aus Service Worker, Haushalt weiterhin aus IndexedDB geöffnet.
+  Das war ein Seitenneustart, kein Neustart des ganzen Browserprozesses/Betriebssystems.
+
+## Noch nicht live geprüft / Grenzen
+
+- **Kein Cloudflare-Deployment und kein reales Supabase-Projekt vorhanden.** Kein echter OTP-Versand,
+  keine echte Auth-Sitzung, kein reales Storage-Objekt und kein Mac↔Web-Live-Abgleich geprüft.
+- PGlite läuft über eine Verbindung; echte konkurrierende PostgreSQL-Sitzungen, RLS/Storage am Dienst,
+  Netzfehler am Dienst und die Edge-Laufzeit müssen im vorbereiteten Live-Abnahmeplan folgen.
+- Die Edge Function liest für ihre vollständige Fachprüfung serverintern noch alle referenzierten Dateien.
+  Der Client lädt nur fehlende Inhalte hoch. 50 MiB je Datei; kein Streaming/TUS für grössere Belege.
+- Aktuell nur ein gemeinsamer Haushalt pro konfiguriertem Projekt. Keine Teilfreigaben einzelner Töpfe,
+  kein MCP, keine native Keychain-Sitzungsablage, kein allgemeines Framework und keine App-interne KI.
+- Alte lokale Generationen, Cloud-Revisionen, Konflikte und verwaiste Uploads werden in der Probe behalten.
+  Kein automatisches Speicherbudget/Bereinigung, keine operative Archivar-Übergabe oder Archivquittung.
+- Mac ist ein nativer Swift/WebKit-Rahmen mit gemeinsamer Web-Bedienung. Kein separat neu implementiertes SwiftUI-Fachfrontend.
+
+Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf echte Daten übernehmen.

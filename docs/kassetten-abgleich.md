@@ -1,5 +1,7 @@
 # Pilot für den Kassettenabgleich
 
+> Historischer ZIP-Pilot auf `codex/kassetten-sync`. Für den neuen dateiweisen Finanzwerkstatt-Prototyp siehe [Einrichtung](einrichtung.md) und [Fachvertrag](finanzwerkstatt-prototyp.md). Die SQL-Verträge sind getrennt.
+
 Eine gemeinsame, private Kassette pro Supabase-Projekt. «Speichern» legt die Arbeitsfassung im Browser ab, wenn sie mit dem Abgleich verbunden ist. Der Browser versucht dann den Upload. Ist er offline, bleibt die Speicherung erhalten, auch nach einem Neustart. Uploads werden beim erneuten Öffnen oder beim Wiederverbinden wieder versucht. «Jetzt abgleichen» öffnet die Arbeitsfassung oder holt den aktuellen Cloud-Stand. «Speichern unter» exportiert weiterhin eine vollständige `.budget`-Datei mit Belegen.
 
 Die lokale Arbeitsfassung bleibt nach dem Abmelden im jeweiligen Browserprofil. Auf einem gemeinsam benutzten Rechner ist ein eigenes Browserprofil sinnvoll, dessen Website-Daten sich nach dem Export löschen lassen. Wer das Budget vollständig auf dem Mac halten möchte, kann eine exportierte Kassette mit der bisherigen lokalen Ausgabe öffnen.

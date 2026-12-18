@@ -1,0 +1,15 @@
+{
+  "originHash" : "a53167ee9f3b564a45a8cb526a86a25b93a7ee179aff9badeda43db29e5b2b0b",
+  "pins" : [
+    {
+      "identity" : "kurmann-komponenten",
+      "kind" : "localSourceControl",
+      "location" : "/Volumes/Kurmann-Software/git/kurmann-komponenten.git",
+      "state" : {
+        "revision" : "5c0dc8c2719781ebac025b6a94600236d912cbed",
+        "version" : "0.51.0"
+      }
+    }
+  ],
+  "version" : 3
+}

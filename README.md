@@ -289,3 +289,20 @@ Nicht in 0.1.0:
 - KI-Assistent: ein Textfeld, in dem man sagt, was sich ändern soll, und die App schlägt die Schritte vor
   (Konzept in [docs/ki-konzept.md](docs/ki-konzept.md), nicht umgesetzt)
 - gemeinsames Gerüst für weitere Apps herauslösen (ADR-0122 Nr. 12)
+
+
+## Finanzwerkstatt-Prototyp nach ADR-0127
+
+Der Zweig `codex/dateiabgleich` ergänzt die bestehende Budget-App um eine signierte Mac-Probe
+mit echtem BagIt-Arbeitsordner und dateiweiser privater Cloud-Synchronisation. Eine gemeinsame
+Haushaltskassette trägt mehrere Töpfe. Die Mac-Probe verwendet die vorhandene Oberfläche in WebKit.
+Kein Produktrelease, keine echte Cloud-Installation bestätigt.
+
+- [Fachvertrag und Grenzen](docs/finanzwerkstatt-prototyp.md)
+- [Cloudflare-/Supabase-Einrichtung](docs/einrichtung.md)
+- [Prüfbericht](docs/pruefbericht-FW-DATEISYNC-20261218.md)
+
+Mac: `scripts/testbau.sh` (erst `npm ci`; Xcode und XcodeGen erforderlich). Das Skript führt
+`xcodegen generate` aus und öffnet den Testbau in `.local/probe`, ohne persönliche Dokumente.
+Web: `npm run build`, Ausgabe `dist`. Die Entwicklerprüfung läuft mit `npm test` und `swift test`.
+Der frühere [ZIP-Pilot](docs/kassetten-abgleich.md) ist separat dokumentiert und nicht derselbe Cloud-Vertrag.

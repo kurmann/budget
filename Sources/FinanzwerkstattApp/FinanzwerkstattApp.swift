@@ -1,0 +1,180 @@
+import SwiftUI
+import WebKit
+import CryptoKit
+import FinanzwerkstattCore
+
+@main struct FinanzwerkstattApp: App {
+    @NSApplicationDelegateAdaptor(Lifecycle.self) var lifecycle
+    var body: some Scene {
+        WindowGroup("Finanzwerkstatt · Prototyp") {
+            VStack(spacing: 0) {
+                BudgetView()
+                HStack {
+                    Text("Testbau \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") · FW-DATEISYNC-20261218")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Text("Budget-Oberfläche in nativer Mac-App · BagIt auf diesem Mac").foregroundStyle(.secondary)
+                }.font(.caption).padding(8)
+            }.frame(minWidth: 1000, minHeight: 680)
+        }
+    }
+}
+
+@MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
+    static weak var web: WKWebView?
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let web = Self.web else { return .terminateNow }
+        web.evaluateJavaScript("globalThis.budgetCanClose?.() ?? true") { value, _ in
+            if value as? Bool == true { sender.reply(toApplicationShouldTerminate: true); return }
+            let alert = NSAlert()
+            alert.messageText = "Änderungen noch nicht gespeichert"
+            alert.informativeText = "Bitte zuerst in der Finanzwerkstatt speichern. Die App bleibt geöffnet."
+            alert.runModal()
+            sender.reply(toApplicationShouldTerminate: false)
+        }
+        return .terminateLater
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+struct BudgetView: NSViewRepresentable {
+    func makeCoordinator() -> Bridge { Bridge() }
+    func makeNSView(context: Context) -> WKWebView {
+        let controller = WKUserContentController()
+        controller.add(context.coordinator, name: "budget")
+        controller.addUserScript(WKUserScript(source: """
+        (() => {
+          let serial = Promise.resolve();
+          let next = 0;
+          const pending = new Map();
+          globalThis.budgetNativeResponse = (id, value, error) => {
+            const item = pending.get(id); if (!item) return;
+            pending.delete(id); error ? item.reject(new Error(error)) : item.resolve(value);
+          };
+          globalThis.budgetNative = {
+            request(method, value) { return new Promise((resolve, reject) => {
+              const id = ++next; pending.set(id, { resolve, reject });
+              webkit.messageHandlers.budget.postMessage({ id, method, value });
+            }); },
+            lock(job) { const result = serial.then(job); serial = result.catch(() => {}); return result; }
+          };
+          if (!crypto.randomUUID) crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (Number(c) ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> Number(c) / 4).toString(16));
+          window.addEventListener('error', event => {
+            const message = event.message || event.target?.src || 'Unbekannter Ladefehler';
+            webkit.messageHandlers.budget.postMessage({ id: 0, method: 'diagnostic', value: { message } });
+          }, true);
+        })();
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = controller
+        configuration.setURLSchemeHandler(context.coordinator, forURLScheme: "finanzwerkstatt")
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.navigationDelegate = context.coordinator
+        web.uiDelegate = context.coordinator
+        Lifecycle.web = web
+        context.coordinator.web = web
+        web.load(URLRequest(url: URL(string: "finanzwerkstatt://app/index.html")!))
+        return web
+    }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+
+@MainActor final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, NSWindowDelegate {
+    weak var web: WKWebView?
+    let queue = DispatchQueue(label: "swiss.kurmann.Finanzwerkstatt.store", qos: .userInitiated)
+    var store: WorkingStore?
+    var closing = false
+    override init() {
+        super.init()
+        let args = CommandLine.arguments
+        let explicit = args.firstIndex(of: "--work").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        let saved = explicit ?? UserDefaults.standard.string(forKey: "work.directory")
+        if let saved { store = try? WorkingStore(root: URL(fileURLWithPath: saved)) }
+    }
+    private func chooseStore() throws -> WorkingStore {
+        if let store { return store }
+        let panel = NSOpenPanel()
+        panel.title = "Lokalen Arbeitsordner der Finanzwerkstatt wählen"
+        panel.message = "Hier entstehen die BagIt-Kassetten. Für den Prototyp bitte einen leeren Probeordner wählen."
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { throw StoreError.invalid("Kein Arbeitsordner gewählt.") }
+        let chosen = try WorkingStore(root: url)
+        UserDefaults.standard.set(url.path, forKey: "work.directory")
+        store = chosen
+        return chosen
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "finanzwerkstatt",
+              let object = message.body as? [String: Any], let id = object["id"] as? Int,
+              let method = object["method"] as? String, let value = object["value"] as? [String: Any] else { return }
+        do {
+            if method == "diagnostic" {
+                let text = value["message"] as? String ?? "Ladefehler"
+                let literal = String(data: try JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed), encoding: .utf8)!
+                web?.evaluateJavaScript("{const p=document.createElement('pre');p.textContent=\(literal);document.body.prepend(p)}")
+                return
+            }
+            if method == "sha256", let text = value["contents"] as? String, let bytes = Data(base64Encoded: text) {
+                reply(id, SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()); return
+            }
+            if method == "export" {
+                guard let text = value["contents"] as? String, let bytes = Data(base64Encoded: text), let name = value["name"] as? String else { throw StoreError.invalid("Ungültiger Export.") }
+                let panel = NSSavePanel(); panel.nameFieldStringValue = URL(fileURLWithPath: name).lastPathComponent
+                if panel.runModal() == .OK, let url = panel.url { try bytes.write(to: url, options: .atomic) }
+                reply(id, ["done": true]); return
+            }
+            let selected = try chooseStore()
+            queue.async { [weak self] in
+                do {
+                    let result: Any
+                    switch method {
+                    case "get": result = try selected.get(value["id"] as? String ?? "") as Any? ?? NSNull()
+                    case "all": result = try selected.all()
+                    case "put": result = try selected.put(value)
+                    default: throw StoreError.invalid("Unbekannte lokale Aktion.")
+                    }
+                    DispatchQueue.main.async { self?.reply(id, result) }
+                } catch { let description = error.localizedDescription; DispatchQueue.main.async { self?.reply(id, NSNull(), description) } }
+            }
+        } catch { reply(id, NSNull(), error.localizedDescription) }
+    }
+    private func reply(_ id: Int, _ value: Any, _ error: String? = nil) {
+        let json = try! JSONSerialization.data(withJSONObject: [id, value, error as Any? ?? NSNull()], options: [.fragmentsAllowed, .sortedKeys])
+        web?.evaluateJavaScript("globalThis.budgetNativeResponse(...\(String(data: json, encoding: .utf8)!))", completionHandler: nil)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { webView.window?.delegate = self }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if closing { return true }
+        web?.evaluateJavaScript("globalThis.budgetCanClose?.() ?? true") { [weak self] value, _ in
+            if value as? Bool == true { self?.closing = true; sender.performClose(nil) }
+            else {
+                let alert = NSAlert(); alert.messageText = "Bitte zuerst speichern"
+                alert.informativeText = "Die Änderungen sind noch nicht im Arbeitsordner gesichert."
+                alert.runModal()
+            }
+        }
+        return false
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        let permitted = url?.scheme == "finanzwerkstatt" && url?.host == "app"
+        decisionHandler(permitted || (navigationAction.targetFrame?.isMainFrame == false && url?.scheme == "blob") ? .allow : .cancel)
+    }
+    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url, url.host == "app" else { urlSchemeTask.didFailWithError(StoreError.invalid("Ungültige App-Ressource.")); return }
+        let root = Bundle.main.resourceURL!.appendingPathComponent("Web")
+        let file = root.appendingPathComponent(url.path).standardizedFileURL
+        guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
+            urlSchemeTask.didFailWithError(StoreError.invalid("App-Ressource fehlt.")); return
+        }
+        let mime = ["js": "text/javascript", "html": "text/html", "css": "text/css", "json": "application/json"][file.pathExtension] ?? "application/octet-stream"
+        urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": mime, "Access-Control-Allow-Origin": "*"])!)
+        urlSchemeTask.didReceive(data); urlSchemeTask.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel(); panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseFiles = true; panel.canChooseDirectories = false
+        completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+    }
+}

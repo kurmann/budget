@@ -1,18 +1,6 @@
 import { readCassette } from './cassette.js?v=0.4.0';
 
-export const MAX_UPLOAD = 4 * 1024 * 1024;
-export const encodeCassette = (bytes) => {
-  if (bytes.byteLength > MAX_UPLOAD) throw new Error('Die Kassette überschreitet das Abgleichslimit von 4 MiB.');
-  if (bytes.toBase64) return bytes.toBase64();
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-  }
-  return btoa(binary);
-};
-const decodeCassette = (value) => Uint8Array.fromBase64
-  ? Uint8Array.fromBase64(value)
-  : Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+import { materialize, uploadRevision } from './file-revision.js?v=0.4.0';
 
 export async function checkedCassette(bytes) {
   const opened = await readCassette(bytes);
@@ -36,26 +24,25 @@ export function pendingCassette(bytes, revision, operation = crypto.randomUUID()
 
 export async function exchangeCassette(record, cloud, { pull = true } = {}) {
   if (record?.operation) {
-    const result = await cloud.write(record);
+    const result = await uploadRevision(record, cloud);
     if (result.status === 'conflict') return { status: 'conflict' };
     return { status: 'sent', record: { bytes: record.bytes, revision: result.revision, operation: null } };
   }
   if (!pull) return { status: 'unchanged' };
   const remote = await cloud.read();
-  if (!remote.cassette || remote.revision === record?.revision) return { status: 'unchanged' };
-  const bytes = decodeCassette(remote.cassette);
-  const opened = await checkedCassette(bytes);
+  if (!remote.directory || remote.revision === record?.revision) return { status: 'unchanged' };
+  const { bytes, opened } = await materialize(remote.directory, cloud.get);
   return { status: 'received', record: { bytes, revision: remote.revision, operation: null }, opened };
 }
 
 export async function remoteCassette(cloud) {
   const remote = await cloud.read();
-  if (!remote.cassette) throw new Error('In der Cloud liegt noch keine Kassette.');
-  const bytes = decodeCassette(remote.cassette);
-  return { bytes, revision: remote.revision, opened: await checkedCassette(bytes) };
+  if (!remote.directory) throw new Error('In der Cloud liegt noch keine Kassette.');
+  const { bytes, opened } = await materialize(remote.directory, cloud.get);
+  return { bytes, revision: remote.revision, opened };
 }
 
-export function createCloud({ url, key, storage = localStorage, fetcher = fetch }) {
+export function createCloud({ url, key, project, storage = localStorage, fetcher = fetch }) {
   const storageKey = `budget.sync.session.${url}`;
   const getSession = () => JSON.parse(storage.getItem(storageKey) ?? 'null');
   const saveSession = (session) => storage.setItem(storageKey, JSON.stringify({
@@ -76,7 +63,7 @@ export function createCloud({ url, key, storage = localStorage, fetcher = fetch 
     }
     return response.status === 204 ? null : response.json();
   }
-  async function rpc(name, params) {
+  async function sessionToken() {
     let session = getSession();
     if (!session) throw new Error('Melde dich für den Abgleich mit deiner E-Mail-Adresse an.');
     if (session.expires_at <= Date.now() / 1000 + 60) {
@@ -88,7 +75,21 @@ export function createCloud({ url, key, storage = localStorage, fetcher = fetch 
       }
       session = getSession();
     }
-    return post(`/rest/v1/rpc/${name}`, params, session.access_token);
+    return session.access_token;
+  }
+  async function request(action, value = {}, binary) {
+    const token = await sessionToken();
+    const endpoint = new URL(url + '/functions/v1/budget-files');
+    endpoint.searchParams.set('action', action);
+    endpoint.searchParams.set('project', project);
+    if (value.hash) endpoint.searchParams.set('hash', value.hash);
+    const response = await fetcher(endpoint, {
+      method: 'POST', headers: { apikey: key, Authorization: `Bearer ${token}`,
+        'Content-Type': binary ? 'application/octet-stream' : 'application/json' },
+      body: binary ?? JSON.stringify(value), cache: 'no-store', signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new Error(`Dateiabgleich fehlgeschlagen (HTTP ${response.status}).`);
+    return action === 'get' ? new Uint8Array(await response.arrayBuffer()) : response.json();
   }
   return {
     signedIn: () => Boolean(getSession()),
@@ -99,9 +100,12 @@ export function createCloud({ url, key, storage = localStorage, fetcher = fetch 
       storage.removeItem(storageKey);
       if (session) await post('/auth/v1/logout?scope=local', {}, session.access_token);
     },
-    read: () => rpc('budget_cassette_read', {}),
-    write: ({ revision, operation, bytes }) => rpc('budget_cassette_write', {
-      expected: revision, operation_id: operation, contents: encodeCassette(bytes),
-    }),
+    read: () => request('head'),
+    have: (hashes) => request('have', { hashes }),
+    put: (hash, bytes) => request('put', { hash }, bytes),
+    get: (hash) => request('get', { hash }),
+    commit: (value) => request('commit', value),
+    history: () => request('history'),
+    revision: (operation) => request('revision', { operation }),
   };
 }

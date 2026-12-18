@@ -8,5 +8,8 @@
     "test": "node --test",
     "start": "python3 -m http.server 8000",
     "build": "node tools/build-sync.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

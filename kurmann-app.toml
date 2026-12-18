@@ -1,0 +1,14 @@
+# Noch nicht im Apphouse veröffentlicht; Testbau FW-DATEISYNC-20261218.
+[app]
+id = "finanzwerkstatt"
+name = "Finanzwerkstatt"
+type = "swift"
+description = "Lokale Haushaltskassette mit mehreren Töpfen und privatem Web-Abgleich."
+
+[swift]
+bundle = "Finanzwerkstatt.app"
+cli = "finanzwerkstatt"
+min_macos = "15.0"
+
+[dependencies]
+depends_on = []
