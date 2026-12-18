@@ -43,20 +43,18 @@ wird beim ersten gültigen Commit fest gebunden. Alle Töpfe dieses Haushalts ge
 
 ## 3. Anmeldung und genau zwei freigeschaltete Konten
 
-Das Dashboard der Probe erlaubt die Änderung der Standardvorlage erst mit eigenem SMTP.
-Die Standardmail enthält lediglich einen Link. Vor dem ersten Codeversand SMTP einrichten
-und die Vorlage «Magic link or OTP» auf einen sichtbaren Zahlencode umstellen.
+Site URL und einzige Passkey-Origin auf `https://finanzen.kurmann.swiss` setzen.
+RP ID ist `finanzen.kurmann.swiss`, Anzeigename Finanzwerkstatt. Offene Registrierung abschalten.
+Pro Person ein bestätigtes Konto mit eigenem zufälligem Startpasswort anlegen.
+Das Startpasswort vertraulich behandeln. Es hat keine eigene Ablaufzeit und muss bei
+abgebrochener Einrichtung administrativ ersetzt werden. Keine Zugangsdaten in Git oder Chat.
 
-Unter Authentication die E-Mail-Anmeldung aktivieren und öffentliche Neuregistrierung deaktivieren.
-Die beiden persönlichen Nutzer unter Authentication → Users anlegen und bestätigen/einladen.
-Im Magic-Link-E-Mail-Template `{{ .Token }}` als sichtbaren Einmalcode ausgeben. Die App fordert
-mit `create_user:false` einen Code an und prüft ihn als E-Mail-OTP.
-
-Für E-Mails an normale App-Nutzer eigenes SMTP konfigurieren. Supabases eingebauter Maildienst
-ist zum Testen eingeschränkt und sendet nur an freigeschaltete Projekt-Teamadressen. Die Frau
-muss dafür keine Entwicklerrechte auf das Supabase-Projekt bekommen: Sie erhält ein App-Konto;
-eigener SMTP-Versand ist der dafür passende Weg. Bestehenden Mailanbieter prüfen, bevor ein
-zusätzlicher Dienst gewählt wird. SMTP-Passwort bleibt in Supabase, nicht im Repository.
+Auf einem persönlichen Gerät «Ersten Passkey einrichten» wählen, E-Mail und Startpasswort
+eingeben, Gerätemeldung bestätigen. Nach Registrierung ersetzt die App das Startpasswort
+durch einen unbekannten Zufallswert. Bei Fehler erneut abschliessen und den Wechsel prüfen.
+Anschliessend mit dem Passkey anmelden und möglichst einen unabhängigen Ersatzschlüssel
+hinterlegen. Bei Verlust aller Schlüssel ist eine erneute administrative Freischaltung nötig.
+Die App fordert keine Mailcodes an. Der Passwortanbieter bleibt für die Einrichtung aktiv.
 
 Nach Kontrolle der Nutzer-IDs gezielt die beiden Mitgliedschaften anlegen:
 
@@ -108,8 +106,7 @@ für diesen ADR wird ausdrücklich Pages verwendet.
   - `BUDGET_SUPABASE_PUBLIC_KEY=sb_publishable_...` (oder älterer anon-Key)
   - `BUDGET_PROJECT_ID=<UUID AUS SCHRITT 2>`
 
-Nach dem Build die zugeteilte `https://<name>.pages.dev`-Adresse notieren. Diese als Site URL
-in Supabase Auth eintragen. Der Code wird öffentlich ausgeliefert; private Dateien liegen nur im
+Nach dem Build die zugeteilte `https://<name>.pages.dev`-Adresse notieren. Die eigene Domain in Pages zuordnen und den CNAME beim DNS-Anbieter setzen. Der Code wird öffentlich ausgeliefert; private Dateien liegen nur im
 privaten Supabase-Projekt. Echte Daten gehören weder ins Git-Repo noch in Pages-Assets.
 
 ## 6. Dieselbe Verbindung in die Mac-Probe einbauen
@@ -129,16 +126,16 @@ separaten nativen Keychain-Adapter. Nicht durch Service Role oder persönliche M
 
 Der Offline-Testbau arbeitet im isolierten Repo-Ordner `.local/probe`.
 Der separate signierte Mac-Testbau mit Cloud-Konfiguration liegt lokal in
-`.local/cloud/Finanzwerkstatt.app`. Für die Probe nur einen Ordner mit erfundenen Daten wählen.
+`build/native/Build/Products/Debug/Finanzwerkstatt.app`. Für die Probe nur einen Ordner mit erfundenen Daten wählen.
 Beide Bauten verwenden dieselbe App-Kennung. Immer nur einen davon öffnen.
 
 ## Web-Einstieg
 
-Die Pages-Probe unter https://finanzwerkstatt.pages.dev zeigt zuerst die Anmeldung.
+Die Pages-Probe unter https://finanzwerkstatt.pages.dev verweist zur Anmeldung auf die eigene Domain.
 Die statische Oberfläche ist öffentlich. Nur die angemeldete und freigeschaltete Person
 kann den gemeinsamen Haushalt laden. Das mit der Projektverwaltung verbundene GitHub-Konto
 ist kein Login für den Haushalt. Die erste persönliche Mitgliedschaft ist eingerichtet.
-Noch offen sind SMTP, Codeversand und das zweite Konto. Passkeys sind nicht aktiviert worden.
+Passkeys sind für die eigene Domain aktiviert. Das zweite Konto steht aus.
 Verwende auf gemeinsam genutzten Geräten ein persönliches Browserprofil. Vor dem Abmelden
 die Anzeige «Synchronisiert» abwarten. Lokale Kopien verbleiben im Profil.
 
@@ -165,6 +162,5 @@ hinzufügen. Bestehenden DNS-Anbieter und Iststand vorher prüfen; die Domainreg
 nicht auf Verdacht verschoben werden. Die dann angezeigten DNS-Schritte gezielt ausführen.
 
 Quellen: [Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/),
-[Supabase E-Mail-OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless),
-[Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp),
+[Supabase Passkeys](https://supabase.com/docs/guides/auth/passkeys),
 [Edge-Authentifizierung](https://supabase.com/docs/guides/functions/auth).

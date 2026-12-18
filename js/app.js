@@ -1,3 +1,4 @@
+import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.4.0';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
 
@@ -536,11 +537,17 @@ const lead = (label, value) => {
 };
 function startView() {
   if (web) {
+    if (location.origin !== ORIGIN) return `<section class="start"><h1>Finanzwerkstatt</h1>
+      <a href="${ORIGIN}/">Zur Anmeldung auf finanzen.kurmann.swiss</a></section>`;
+    if (macRequest) return `<section class="start"><h1>Mac-App verbinden</h1>
+      <p>Bestätige nur, wenn du die Anmeldung gerade selbst in der Finanzwerkstatt auf diesem Mac gestartet hast.</p>
+      <button class="primary" data-action="mac-confirm">Mit Passkey bestätigen</button></section>`;
     if (opening) return '<div class="start" role="status">Haushalt wird geladen …</div>';
     if (!syncStore) return `<section class="start">
-      <h1>Finanzwerkstatt</h1><p>Melde dich mit deiner freigeschalteten E-Mail-Adresse an, um den gemeinsamen Haushalt zu öffnen.</p>
+      <h1>Finanzwerkstatt</h1><p>Öffne den gemeinsamen Haushalt mit deinem persönlichen Passkey.</p>
       ${accessError ? `<p role="alert">${esc(accessError)}</p>` : ''}
-      <div class="buttons"><button class="primary" data-action="sync-login">Mit E-Mail anmelden</button>
+      <div class="buttons"><button class="primary" data-action="sync-login">Mit Passkey anmelden</button>
+      <button data-action="enroll">Ersten Passkey einrichten</button>
       ${cloud.signedIn() ? '<button data-action="web-retry">Erneut verbinden</button><button data-action="sync-logout">Abmelden</button>' : ''}</div></section>`;
     return `<section class="start"><h1>Gemeinsamen Haushalt einrichten</h1>
       <p>Ein neues Budget oder eine importierte Datei wird direkt für alle Mitglieder gespeichert.</p>
@@ -1204,6 +1211,9 @@ const cloud = syncUrl
   ? createCloud({ storage: nativeBridge ? localStorage : sessionStorage, url: syncUrl, key: $('meta[name="budget-sync-key"]').content, project: $('meta[name="budget-sync-project"]').content })
   : null;
 const web = Boolean(cloud && !nativeBridge);
+const macRequest = web && location.origin === ORIGIN && location.hash.startsWith('#mac?')
+  ? new URLSearchParams(location.hash.slice(5)) : null;
+if (macRequest) history.replaceState(null, '', '/');
 const projectKey = $('meta[name="budget-sync-project"]')?.content ?? 'local';
 let syncStore = nativeBridge ? createSyncStore(nativeBackend(nativeBridge)) : null;
 let opening = false;
@@ -1249,6 +1259,7 @@ function webMenu() {
     <p>${esc(syncStatus || 'Bestätigte Änderungen werden automatisch gespeichert.')}</p>
     <div class="buttons-row">
       ${state.doc ? '<button data-action="save-as">Kopie exportieren</button><button data-action="web-import">Kassette importieren …</button>' : ''}
+      <button data-action="add-key">Weiteren Passkey hinzufügen</button>
       <button data-action="web-sync">Jetzt abgleichen</button>
       ${state.syncRecord?.operation ? '<button data-action="sync-versions">Fassungen vergleichen</button>' : ''}
     </div>
@@ -1335,7 +1346,7 @@ async function syncDialog(message = syncStatus) {
       ${signedIn ? `<button type="button" class="primary" data-action="sync-now">Jetzt abgleichen</button>
         <button type="button" data-action="sync-logout">Abmelden</button>
         ${!working && state.doc ? '<button type="button" data-action="sync-start">Diese Kassette synchronisieren</button>' : ''}`
-        : cloud ? '<button type="button" class="primary" data-action="sync-login">Mit E-Mail anmelden</button>' : !working && state.doc ? '<button type="button" class="primary" data-action="sync-start">Im lokalen BagIt-Ordner speichern</button>' : ''}
+        : cloud ? '<button type="button" class="primary" data-action="sync-login">Mit Passkey anmelden</button>' : !working && state.doc ? '<button type="button" class="primary" data-action="sync-start">Im lokalen BagIt-Ordner speichern</button>' : ''}
     </div>
     ${working?.operation && signedIn ? '<p><button type="button" data-action="sync-versions">Bei Konflikt Fassungen vergleichen</button></p>' : ''}
     ${syncBackups.length ? `<h3>Lokale Sicherungen</h3><ul>${syncBackups.map((backup) =>
@@ -1343,49 +1354,60 @@ async function syncDialog(message = syncStatus) {
     <div class="dialog-buttons"><button type="button" data-action="close-dialog">Schliessen</button></div>`, { wide: true });
 }
 
-function syncLogin() {
-  openDialog(`<h2>Mit E-Mail anmelden</h2>
-    <form id="sync-auth">
-      <label class="field">E-Mail<input name="email" type="email" autocomplete="email" required></label>
-      <div id="sync-code-row" hidden><label class="field">Einmalcode<input name="code" inputmode="numeric" autocomplete="one-time-code" disabled></label></div>
-      <p role="alert" class="neg" id="sync-auth-error"></p>
+let loggingIn = false;
+async function syncLogin() {
+  if (loggingIn) return;
+  loggingIn = true;
+  try {
+    await cloud.passkeyLogin(nativeBridge);
+    closeDialog();
+    if (web) return enterWeb();
+    await retrySync();
+    await syncDialog('Angemeldet. Du kannst jetzt abgleichen.');
+  } finally { loggingIn = false; }
+}
+
+function enroll() {
+  if (!web || location.origin !== ORIGIN || macRequest) return;
+  openDialog(`<h2>Ersten Passkey einrichten</h2>
+    <form id="enrollment" autocomplete="off">
+      <p>Nur auf deinem eigenen Gerät. Das Startpasswort erhältst du bei der Freischaltung. Es wird nach der Einrichtung ersetzt.</p>
+      <label class="field">E-Mail<input type="email" name="email" required></label>
+      <label class="field">Startpasswort<input name="password" type="password" autocomplete="off" required></label>
+      <p role="alert"></p>
       <div class="dialog-buttons"><button type="button" data-action="close-dialog">Abbrechen</button>
-      <button type="submit" class="primary">Code senden</button></div>
-    </form>`);
-  const form = $('#sync-auth');
-  const button = $('button[type="submit"]', form);
-  form.addEventListener('submit', async (event) => {
+      <button type="submit" class="primary">Weiter</button></div>
+    </form>`, { onClose: () => cloud.cancelEnrollment() });
+  const form = $('#enrollment');
+  const button = form.querySelector('[type=submit]');
+  let ready = false;
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
-    const email = form.elements.email.value.trim();
-    const code = form.elements.code;
-    const errorText = $('#sync-auth-error');
+    const notice = form.querySelector('[role=alert]');
     try {
-      if (code.disabled) {
-        await syncLock(() => cloud.requestCode(email));
-        if (!form.isConnected) return;
-        form.elements.email.readOnly = true;
-        code.disabled = false;
-        code.required = true;
-        $('#sync-code-row').hidden = false;
-        button.textContent = 'Anmelden';
-        errorText.textContent = '';
-        code.focus();
+      if (!ready) {
+        const email = form.elements.email;
+        const password = form.elements.password;
+        const pending = cloud.beginEnrollment(email.value.trim(), password.value);
+        password.value = '';
+        await pending;
+        if (!form.isConnected) return cloud.cancelEnrollment();
+        email.readOnly = true;
+        password.disabled = true;
+        password.parentElement.hidden = true;
+        ready = true;
+        notice.textContent = 'Konto geprüft. Bestätige den Passkey auf deinem Gerät.';
+        button.textContent = 'Passkey erstellen';
       } else {
-        await syncLock(() => cloud.verifyCode(email, code.value.trim()));
-        if (web) {
-          closeDialog();
-          return enterWeb();
-        }
-        if (form.isConnected) await syncDialog('Angemeldet. Du kannst jetzt abgleichen.');
-        await retrySync();
+        await cloud.finishEnrollment();
+        closeDialog();
+        openDialog(`<h2>Passkey eingerichtet</h2><p>Das Startpasswort wurde ersetzt. Prüfe jetzt die Anmeldung.</p>
+          <button class="primary" data-action="sync-login">Mit Passkey anmelden</button>`);
       }
-    } catch (error) {
-      errorText.textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
+    } catch (error) { notice.textContent = error.message; }
+    finally { button.disabled = false; }
   });
 }
 
@@ -1544,6 +1566,9 @@ const actions = {
   'web-create': async () => importWeb(await writeCassette(emptyDoc('Haushalt'))),
   sync: () => syncDialog(),
   'sync-login': syncLogin,
+  'mac-confirm': () => confirmMac(macRequest),
+  'enroll': enroll,
+  'add-key': async () => { await cloud.addPasskey(); showMessage('Passkey hinzugefügt', []); },
   'sync-logout': async () => {
     if (web && (state.dirty || workingSaving)) return showMessage('Bitte zuerst sichern', ['Die Änderung ist noch nicht gesichert.']);
     await syncLock(async () => {
@@ -1792,7 +1817,7 @@ if (syncStore || web) {
 if (web) {
   // A hidden tab must never restore the financial view from the back-forward cache after logout.
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-  if (cloud.signedIn()) void enterWeb();
+  if (!macRequest && location.origin === ORIGIN && cloud.signedIn()) void enterWeb();
   else render();
 } else if (location.hash.startsWith('#beispiel')) {
   if (location.hash === '#beispiel-bericht') state.view = 'report';

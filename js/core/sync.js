@@ -1,3 +1,4 @@
+import { credentialFor, optionsFor } from './passkeys.js?v=0.4.0';
 import { readCassette } from './cassette.js?v=0.4.0';
 
 import { materialize, uploadRevision } from './file-revision.js?v=0.4.0';
@@ -42,7 +43,7 @@ export async function remoteCassette(cloud) {
   return { bytes, revision: remote.revision, opened };
 }
 
-export function createCloud({ url, key, project, storage = localStorage, fetcher = fetch }) {
+export function createCloud({ url, key, project, storage = localStorage, fetcher = fetch, promptCredential = credentialFor }) {
   const storageKey = `budget.sync.session.${url}`;
   const getSession = () => JSON.parse(storage.getItem(storageKey) ?? 'null');
   const saveSession = (session) => storage.setItem(storageKey, JSON.stringify({
@@ -65,7 +66,7 @@ export function createCloud({ url, key, project, storage = localStorage, fetcher
   }
   async function sessionToken() {
     let session = getSession();
-    if (!session) throw new Error('Melde dich für den Abgleich mit deiner E-Mail-Adresse an.');
+    if (!session) throw new Error('Melde dich für den Abgleich mit deinem Passkey an.');
     if (session.expires_at <= Date.now() / 1000 + 60) {
       try {
         saveSession(await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
@@ -91,7 +92,55 @@ export function createCloud({ url, key, project, storage = localStorage, fetcher
     if (!response.ok) throw new Error(`Dateiabgleich fehlgeschlagen (HTTP ${response.status}).`);
     return action === 'get' ? new Uint8Array(await response.arrayBuffer()) : response.json();
   }
+  let enrollment;
+  const passkey = (path, data, token) => post('/auth/v1/passkeys/' + path, data, token);
   return {
+    async passkeyLogin(bridge) {
+      const { challenge_id, options } = await passkey('authentication/options', {});
+      optionsFor(options, false);
+      const credential = bridge
+        ? await bridge.request('passkey', { challenge: options.challenge })
+        : await promptCredential(options, false);
+      const session = await passkey('authentication/verify', { challenge_id, credential });
+      if (!session?.access_token || !session.refresh_token) throw new Error('Keine gültige Sitzung.');
+      saveSession(session);
+    },
+    async beginEnrollment(email, password) {
+      // Keep setup credentials out of the regular session and browser storage.
+      enrollment = null;
+      const session = await post('/auth/v1/token?grant_type=password', { email, password });
+      const token = session.access_token;
+      if (!token) throw new Error('Die Einrichtung ist nicht möglich.');
+      const check = await fetcher(url + '/functions/v1/budget-files?action=head&project=' + encodeURIComponent(project),
+        { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: '{}', cache: 'no-store', signal: AbortSignal.timeout(30_000) });
+      if (!check.ok) throw new Error('Das Konto hat keine Haushaltsfreigabe.');
+      enrollment = { token, options: await passkey('registration/options', {}, token) };
+    },
+    cancelEnrollment() { enrollment = null; },
+    async finishEnrollment() {
+      if (!enrollment) throw new Error('Bitte die Einrichtung erneut starten.');
+      const { token, options } = enrollment;
+      if (!enrollment.registered) {
+        const credential = await promptCredential(options.options, true);
+        await passkey('registration/verify', { challenge_id: options.challenge_id, credential }, token);
+        enrollment.registered = true;
+      }
+      // Retire the bootstrap password after registration. Never retain its replacement.
+      const password = 'Aa7!' + Array.from(crypto.getRandomValues(new Uint8Array(30)), b => b.toString(16).padStart(2, '0')).join('');
+      const response = await fetcher(url + '/auth/v1/user', { method: 'PUT', cache: 'no-store',
+        headers: { apikey: key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }), signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) throw new Error('Passkey registriert, Startpasswort noch aktiv. Bitte erneut abschliessen.');
+      enrollment = null;
+      await post('/auth/v1/logout?scope=local', {}, token).catch(() => {});
+    },
+    async addPasskey() {
+      const token = await sessionToken();
+      const { challenge_id, options } = await passkey('registration/options', {}, token);
+      const credential = await promptCredential(options, true);
+      await passkey('registration/verify', { challenge_id, credential }, token);
+    },
     signedIn: () => Boolean(getSession()),
     async userId() {
       const token = await sessionToken();
@@ -101,8 +150,6 @@ export function createCloud({ url, key, project, storage = localStorage, fetcher
       if (!response.ok) throw new Error('Bitte erneut anmelden.');
       return (await response.json()).id;
     },
-    requestCode: (email) => post('/auth/v1/otp', { email, create_user: false }),
-    async verifyCode(email, token) { saveSession(await post('/auth/v1/verify', { type: 'email', email, token })); },
     async signOut() {
       const session = getSession();
       storage.removeItem(storageKey);

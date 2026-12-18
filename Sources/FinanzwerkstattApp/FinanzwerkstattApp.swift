@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import WebKit
 import CryptoKit
@@ -101,7 +102,45 @@ struct BudgetView: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {}
 }
 
-@MainActor final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, NSWindowDelegate {
+@MainActor final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler, NSWindowDelegate, ASWebAuthenticationPresentationContextProviding {
+    private var authentication: ASWebAuthenticationSession?
+    private var anchor: NSWindow?
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        anchor ?? ASPresentationAnchor()
+    }
+
+    private func authenticate(_ id: Int, challenge: String) throws {
+        guard authentication == nil, let window = web?.window,
+              challenge.range(of: "^[A-Za-z0-9_-]{20,256}$", options: .regularExpression) != nil
+        else { throw StoreError.invalid("Anmeldung derzeit nicht möglich.") }
+        let state = UUID().uuidString
+        let scheme = "swiss.kurmann.finanzwerkstatt.auth"
+        let start = URL(string: "https://finanzen.kurmann.swiss/#mac?state=\(state)&challenge=\(challenge)")!
+        let session = ASWebAuthenticationSession(url: start, callbackURLScheme: scheme) { [weak self] url, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.authentication = nil
+                self.anchor = nil
+                guard let url, url.scheme == scheme, url.host == "passkey", url.path == "/",
+                      let fragment = url.fragment,
+                      let items = URLComponents(string: "?" + fragment)?.queryItems,
+                      items.first(where: { $0.name == "state" })?.value == state,
+                      let text = items.first(where: { $0.name == "assertion" })?.value,
+                      let assertion = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+                else { self.reply(id, NSNull(), "Anmeldung abgebrochen oder ungültige Antwort."); return }
+                self.reply(id, assertion)
+            }
+        }
+        anchor = window
+        authentication = session
+        session.presentationContextProvider = self
+        if !session.start() {
+            authentication = nil
+            anchor = nil
+            throw StoreError.invalid("Anmeldefenster konnte nicht geöffnet werden.")
+        }
+    }
+
     weak var web: WKWebView?
     let queue = DispatchQueue(label: "swiss.kurmann.Finanzwerkstatt.store", qos: .userInitiated)
     var store: WorkingStore?
@@ -130,6 +169,10 @@ struct BudgetView: NSViewRepresentable {
               let object = message.body as? [String: Any], let id = object["id"] as? Int,
               let method = object["method"] as? String, let value = object["value"] as? [String: Any] else { return }
         do {
+            if method == "passkey", let challenge = value["challenge"] as? String {
+                try authenticate(id, challenge: challenge)
+                return
+            }
             if method == "diagnostic" {
                 let text = value["message"] as? String ?? "Ladefehler"
                 let literal = String(data: try JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed), encoding: .utf8)!

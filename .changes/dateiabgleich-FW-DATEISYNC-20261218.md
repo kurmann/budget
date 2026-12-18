@@ -15,3 +15,6 @@ bump: minor
 ### Geändert
 - Die Mac-App sichert bestätigte Änderungen automatisch. Export und Abgleich stehen im nativen Menü. Tabellen und Betragsübersichten behalten die Schreibmaschinenschrift.
 - Web-Einstieg mit persönlicher Anmeldung und automatischem Öffnen des gemeinsamen Haushalts. Bestätigte Änderungen und geprüfte Importe werden automatisch gesichert. Import und Export bleiben im Kontomenü verfügbar.
+
+### Anmeldung
+- Passkey auf finanzen.kurmann.swiss für Web und Mac-Systemfenster. Einmalige Einrichtung mit Startpasswort, kein OTP im Anmeldedialog.

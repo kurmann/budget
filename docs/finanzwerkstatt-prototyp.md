@@ -95,13 +95,13 @@ Speicherverbrauch ist deshalb zu beobachten, bevor echte Bestände folgen.
 
 ## Zugriff
 
-Patrick hat am 18.12.2026 den E-Mail-Einmalcode als Einstieg und Rückfallmöglichkeit
-bestätigt. Die Registrierung bleibt geschlossen (`create_user:false`). Der Versand
-wartet auf SMTP und die Codevorlage. Passkeys sind für die spätere eigene Adresse
-`finanzen.kurmann.swiss` vorgesehen. Auf `pages.dev` werden keine Passkeys eingerichtet.
-Vor der Umsetzung den Stand von [Supabase WebAuthn](https://supabase.com/docs/guides/auth/passkeys)
-und die Domainbindung für Web und Mac prüfen. Die Mitgliedschaft bleibt unabhängig
-von der Anmeldemethode erforderlich.
+Am 18.12.2026 hat Patrick Passkeys ohne E-Mail-Code gewählt. Die erste Registrierung
+braucht eine bestätigte Sitzung (siehe Einrichtung). Danach authentifiziert sich jeder Client
+eigenständig. Die Mac-App öffnet eine System-Websitzung auf finanzen.kurmann.swiss und
+prüft den Rückruf mit einem zufälligen Statuswert. Die Challenge-ID bleibt in der App,
+die signierte Antwort wird bei Supabase gegen diese ID geprüft. Keine Sitzungstoken in URLs.
+Offline-Arbeit im lokalen BagIt-Ordner bleibt unabhängig von der Gültigkeit der Cloud-Sitzung.
+
 Die Edge Function prüft jede Sitzung über Auth und für jede Aktion die Projektmitgliedschaft.
 Die privaten Tabellen und die privilegierte RPC sind für `anon` und `authenticated` nicht zugänglich.
 Der private Storage-Bucket hat keine Browser-Lese-/Schreibpolicy; Dateien werden über den authentifizierten

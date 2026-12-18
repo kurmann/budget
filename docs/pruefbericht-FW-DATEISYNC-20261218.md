@@ -100,3 +100,11 @@ Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf
 - Live vor diesem Web-Update: Supabase-Mitgliedschaft für eine Person geprüft. Nach Umstellung
   des Gateways ergibt die eigene Prüfung ohne und mit ungültigem Token jeweils HTTP 401.
   Kein echter OTP-Versand und kein erfolgreicher Live-Datenabgleich nachgewiesen.
+
+## Passkeys · FW-DATEISYNC-20261218
+
+- Supabase-Dashboard und öffentliche Anmeldeoptionen live geprüft. RP ID finanzen.kurmann.swiss.
+- Lokal 56 JS-/SQL-Tests mit simulierten Auth-Antworten und 4 Swift-Speichertests erfolgreich.
+  Signierter Mac-Testbau erstellt. Kein E-Mail-Code in der App.
+- Offen sind persönliche Passkey-Erstellung, Wechsel des Startpassworts, echte Anmeldung
+  in Safari und Mac-Systemfenster sowie authentifizierter Live-Abgleich mit zwei Konten.
