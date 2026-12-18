@@ -51,12 +51,12 @@ export async function proxy(request, origin, base, send=fetch) {
   const root = base+'/functions/v1/budget-mcp';
   const metadata = [discovery,discovery+'/mcp','/mcp/metadata'].includes(path);
   const mcp = path === '/mcp' || path === '/mcp/';
-  const api = /^\/api\/v1\/projects\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(pots|plans)$/i.exec(path);
+  const api = /^\/api\/v1\/projects\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(pots|plans|expenses)$/i.exec(path);
   if (!metadata && !mcp && !api && !['/mcp/register','/mcp/token','/mcp/approve','/mcp/revoke'].includes(path))
     return fail(404,'not_found');
   const caller = request.headers.get('origin');
   if (!metadata && caller !== null && caller !== origin) return fail(403,'forbidden');
-  const methods = metadata ? ['GET'] : !api ? ['POST'] : api[1]==='plans' ? ['GET','POST'] : ['GET'];
+  const methods = metadata ? ['GET'] : !api ? ['POST'] : api[1]!=='pots' ? ['GET','POST'] : ['GET'];
   if (!methods.includes(request.method)) return fail(405,'method_not_allowed',{Allow:methods.join(', ')});
   const target = api ? base+'/functions/v1/budget-api'+path.slice(4) :
     root+(metadata ? '/metadata' : mcp ? '' : path.slice(4));

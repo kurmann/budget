@@ -1,3 +1,4 @@
+import {extraScopes} from './expenses.js';
 import { Problem, UUID } from './finance.js';
 
 // Supabase Auth validates the *same* bearer first. Only then inspect the signed
@@ -29,5 +30,5 @@ export async function personal(request, project, identity, db) {
   const actor = user.actor;
   try { await db.call({ actor, project, action: 'authorize', value: {} }); }
   catch { throw new Problem(403, 'forbidden'); }
-  return { actor, client: 'personal', project, permissions: ['pots.read','plans.read','plans.create','receipts.add'] };
+  return { actor, client: 'personal', project, permissions: ['pots.read','plans.read','plans.create','receipts.add',...extraScopes] };
 }

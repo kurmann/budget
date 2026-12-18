@@ -13,8 +13,12 @@
 <h1>Chat-Zugriff</h1>
 <p id="target">Anfrage wird geprüft …</p>
 <section hidden>
-<p>Der Dienst darf für 15 Minuten Töpfe, Salden und geplante Ausgaben im gemeinsamen Haushalt lesen. Es werden keine Belegdateien weitergegeben.</p>
-<label hidden><input type="checkbox"> Auch offene Anschaffungen einplanen</label>
+<p>Der Dienst darf für 15 Minuten Töpfe, Salden und geplante Ausgaben im gemeinsamen Haushalt lesen. Belegdateien aus dem Haushalt werden nicht an den Chat gesendet.</p>
+<label hidden><input type="checkbox"> Ausgaben einplanen</label>
+<label hidden><input type="checkbox" value="expenses.read"> Geplante und gebuchte Ausgaben mit Notizen lesen</label>
+<label hidden><input type="checkbox" value="expenses.write"> Ausgaben buchen, ändern und Planungen ins Journal übernehmen</label>
+<label hidden><input type="checkbox" value="receipts.manage"> Belegnamen lesen, Belege hinzufügen, ersetzen und entfernen</label>
+<label hidden><input type="checkbox" value="expenses.delete"> Ausgaben samt Belegverweisen löschen</label>
 <p>Bestätige nur eine Verbindung, die du gerade selbst gestartet hast. Eine frühere Freigabe für denselben Dienst endet damit.</p>
 <button id="allow">Mit Passkey freigeben</button>
 <button id="cancel">Abbrechen</button>

@@ -1,19 +1,15 @@
+import {checkAccess,Problem,requireThat,UUID,pdfLimit} from './validation.js';
+export {checkAccess,Problem,requireThat,UUID,pdfLimit};
+import {mutate,listExpenses} from './expenses.js';
 import { sha256Hex, writeCassette } from '../core/cassette.js';
 import { materialize, uploadRevision } from '../core/file-revision.js';
 import { potBalance } from '../core/pots.js';
 import { fileService } from './file-service.js';
 
-export class Problem extends Error {
-  constructor(status, code) { super(code); this.status = status; }
-}
-export const requireThat = (ok, code = 'invalid_input', status = 422) => {
-  if (!ok) throw new Problem(status, code);
-};
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const encode = value => new TextEncoder().encode(JSON.stringify(value));
 const hash = value => sha256Hex(encode(value));
 const string = (v, n) => typeof v === 'string' && v.trim() && v.length <= n && !/[\x00-\x1f]/.test(v);
-export const pdfLimit = 8 * 1024 * 1024;
+
 
 export function checkPlan(input) {
   requireThat(input && typeof input === 'object' && !Array.isArray(input)
@@ -23,11 +19,6 @@ export function checkPlan(input) {
     && Number.isSafeInteger(input.amountMinor) && input.amountMinor > 0 && input.currency === 'CHF'
     && (input.note === undefined || string(input.note, 1000))
     && (input.area === undefined || string(input.area, 100)));
-}
-
-export function checkAccess(ctx, permission) {
-  requireThat(ctx && UUID.test(ctx.actor) && UUID.test(ctx.project)
-    && ctx.permissions.includes(permission), 'forbidden', 403);
 }
 
 // ctx is built only by the authenticated adapter, never from a request body.
@@ -48,6 +39,11 @@ export function finance(ctx, db, storage) {
     return { revision, ...opened };
   }
   return {
+    async expenses() {
+      const {revision,doc}=await read('expenses.read');
+      return {revision,currency:doc.currency,expenses:listExpenses(doc,ctx.permissions)};
+    },
+    expense(input,options) { return mutate({ctx,files,call,read},input,options); },
     async pots() {
       const { revision, doc } = await read('pots.read');
       return { revision, currency: doc.currency, pots: doc.pots.map(({ id, name }) =>

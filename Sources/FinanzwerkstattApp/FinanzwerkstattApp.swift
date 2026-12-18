@@ -12,7 +12,7 @@ import FinanzwerkstattCore
                 BudgetView()
                 HStack {
                     #if DEBUG
-                    Text("Testbau \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") · FW-DATEISYNC-20261218")
+                    Text("Testbau \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") · FW-AUSGABEN-20261218")
                         .foregroundStyle(.orange)
                     #else
                     Text("Version " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") + " beta").foregroundStyle(.secondary)

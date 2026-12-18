@@ -1,3 +1,4 @@
+import {extraScopes} from '../js/server/expenses.js';
 import { personal } from '../js/server/access.js';
 import { bounded,response } from '../js/server/api.js';
 import { UUID, Problem, requireThat } from '../js/server/finance.js';
@@ -15,20 +16,23 @@ function clientFor(uri) {
       && Number(uri.split(':')[2].split('/')[0])<=65535) return 'finanzwerkstatt-desktop';
   throw new Problem(400,'invalid_redirect_uri');
 }
-const grantsFor = write => ['pots.read','plans.read',...(write?['plans.create']:[])];
+// The database stores SHA-256 of the entire opaque value including its scope prefix.
+// Legacy 43-character codes and tokens always have zero additional permissions.
+const maskOf = value => value.length===43 ? 0 : parseInt(value[0],16);
+const grantsFor = (write,mask=0) => ['pots.read','plans.read',...(write?['plans.create']:[]),...extraScopes.filter((_,i)=>mask&(1<<i))];
 export async function chat(req,deps) {
   const {resource,project,identity,db,session}=deps;
   try {
     requireThat(UUID.test(project) && resource.startsWith('https://'),'not_configured',503);
     const route=new URL(req.url).pathname.replace(/^\/(functions\/v1\/)?budget-mcp(?=\/|$)/,'');
     if (route==='/metadata' && req.method==='GET')
-      return response({resource,authorization_servers:[ORIGIN],scopes_supported:grantsFor(true),
+      return response({resource,authorization_servers:[ORIGIN],scopes_supported:grantsFor(true,15),
         bearer_methods_supported:['header']});
     const origin=req.headers.get('origin');
     if (origin && origin!==ORIGIN) return response({},403);
     if (!route || route==='/') {
       if (req.method!=='POST') return response({},405);
-      const bearer=req.headers.get('authorization')?.match(/^Bearer fw_([\w-]{43})$/i);
+      const bearer=req.headers.get('authorization')?.match(/^Bearer fw_((?:[0-9a-f]\.)?[\w-]{43})$/i);
       const s=bearer && await session('resolve',{token:await digest(bearer[1])});
       if (!s || s.project!==project) {
         const res=response({error:'unauthorized'},401);
@@ -36,7 +40,7 @@ export async function chat(req,deps) {
         return res;
       }
       return await mcp(req,{...deps,identity:async()=>({...s,audience:resource}),
-        grants:async()=>grantsFor(s.write)});
+        grants:async()=>grantsFor(s.write,maskOf(bearer[1]))});
     }
     requireThat(req.method==='POST','not_found',404);
     const type=req.headers.get('content-type')?.split(';')[0];
@@ -46,13 +50,14 @@ export async function chat(req,deps) {
       const form=new URLSearchParams(body);
       const code=form.get('code'),verifier=form.get('code_verifier'),redirect=form.get('redirect_uri');
       const client=clientFor(redirect);
-      requireThat(valid(code) && /^[a-zA-Z0-9._~-]{43,128}$/.test(verifier??'')
+      requireThat(/^(?:[0-9a-f]\.)?[\w-]{43}$/.test(code??'') && /^[a-zA-Z0-9._~-]{43,128}$/.test(verifier??'')
         && form.get('client_id')===client && form.get('grant_type')==='authorization_code'
         && (!form.has('resource') || form.get('resource')===resource),'invalid_grant',400);
-      const token=random();
+      const mask=maskOf(code);
+      const token=mask.toString(16)+'.'+random();
       const s=await session('exchange',{code:await digest(code),client,redirect,challenge:await digest(verifier),token:await digest(token)});
       requireThat(s?.project===project,'invalid_grant',400);
-      return response({access_token:'fw_'+token,token_type:'Bearer',expires_in:900,scope:grantsFor(s.write).join(' ')});
+      return response({access_token:'fw_'+token,token_type:'Bearer',expires_in:900,scope:grantsFor(s.write,mask).join(' ')});
     }
     requireThat(type==='application/json','invalid_request',400);
     const data=JSON.parse(body);
@@ -73,7 +78,11 @@ export async function chat(req,deps) {
     const {client,redirect,challenge,write}=data;
     requireThat(client===clientFor(redirect) && valid(challenge) && typeof write==='boolean'
       && data.resource===resource,'invalid_request',400);
-    const code=random();
+    const extras=data.extras??[];
+    requireThat(Array.isArray(extras) && extras.every(s=>extraScopes.includes(s))
+      && (!extras.length || extras.includes('expenses.read')),'invalid_scope',400);
+    const mask=extraScopes.reduce((bits,s,i)=>extras.includes(s)?bits|(1<<i):bits,0);
+    const code=mask.toString(16)+'.'+random();
     await session('approve',{actor,project,client,redirect,challenge,write,code:await digest(code)});
     return response({code});
   } catch(err) {

@@ -8,9 +8,10 @@ const client=p.get('client_id'),redirect=p.get('redirect_uri'),state=p.get('stat
 const isLocal=client==='finanzwerkstatt-desktop' && /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/callback$/.test(redirect);
 const isChat=client==='finanzwerkstatt-chatgpt' && redirect==='https://chatgpt.com/connector_platform_oauth_redirect';
 const scope=(p.get('scope')||'pots.read plans.read').split(' ');
+const extraInputs=[...document.querySelectorAll('input[value]')];
 const valid=(isChat||isLocal) && state && p.get('response_type')==='code' && p.get('code_challenge_method')==='S256'
   && /^[\w-]{43}$/.test(challenge??'') && p.get('resource')===resource
-  && ['pots.read','plans.read'].every(s=>scope.includes(s)) && scope.every(s=>['pots.read','plans.read','plans.create'].includes(s));
+  && ['pots.read','plans.read'].every(s=>scope.includes(s)) && scope.every(s=>['pots.read','plans.read','plans.create',...extraInputs.map(el=>el.value)].includes(s));
 const status=$('[role=status]');
 if (location.origin!==ORIGIN) {
   $('#target').textContent='Bitte verwende finanzen.kurmann.swiss.';
@@ -23,6 +24,14 @@ if (location.origin!==ORIGIN) {
   $('#target').textContent=isLocal?'Lokales Programm auf diesem Computer verbinden?':'ChatGPT mit deinem Haushalt verbinden?';
   $('section').hidden=false;
   $('label').hidden=!scope.includes('plans.create');
+  const read=extraInputs[0];
+  for (const el of extraInputs) {
+    el.closest('label').hidden=!scope.includes(el.value)||!scope.includes(read.value);
+    el.onchange=()=>{
+      if (el!==read && el.checked) read.checked=true;
+      if (!read.checked) extraInputs.forEach(input=>input.checked=false);
+    };
+  }
 }
 function finish(fields) {
   const url=new URL(redirect);
@@ -39,6 +48,7 @@ async function post(path,body,token) {
 async function confirm(revoke) {
   if (location.origin!==ORIGIN || (revoke ? p.size : !valid)) return;
   const write=scope.includes('plans.create') && $('input').checked;
+  const extras=extraInputs.filter(el=>el.checked && scope.includes(el.value)).map(el=>el.value);
   const controls=document.querySelectorAll('button,input');
   controls.forEach(el=>el.disabled=true);
   try {
@@ -47,7 +57,7 @@ async function confirm(revoke) {
     const credential=await credentialFor(options);
     const {access_token}=await post('/auth/v1/passkeys/authentication/verify',{challenge_id,credential});
     const {code}=await post('/mcp/'+(revoke?'revoke':'approve'),
-      revoke?{}:{client,redirect,challenge,write,resource},access_token);
+      revoke?{}:{client,redirect,challenge,write,resource,extras},access_token);
     if (revoke) status.textContent='Alle Chat-Zugriffe für dein Konto wurden widerrufen.';
     else { status.textContent='Freigegeben. Zurück zum Chat …';finish({code}); }
   } catch(err) { status.textContent=err.message;controls.forEach(el=>el.disabled=false); }

@@ -23,7 +23,7 @@ export async function bounded(request, limit) {
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
-async function parse(request) {
+async function parse(request,field) {
   const type = request.headers.get('content-type') ?? '';
   const multipart = /^multipart\/form-data;/i.test(type);
   requireThat(multipart || /^application\/json(?:;|$)/i.test(type), 'unsupported_type', 415);
@@ -32,16 +32,16 @@ async function parse(request) {
     if (!multipart) return { input: JSON.parse(new TextDecoder().decode(bytes)) };
     const form = await new Response(bytes, { headers: { 'content-type': type } }).formData();
     const pdf = form.get('receipt');
-    requireThat([...form.keys()].length === 2 && pdf instanceof Blob && pdf.type === 'application/pdf'
-      && typeof form.get('plan') === 'string' && form.get('plan').length <= 16384);
-    return { input: JSON.parse(form.get('plan')), receipt: { name: pdf.name, bytes: new Uint8Array(await pdf.arrayBuffer()) } };
+    requireThat([...form.keys()].length === 2 && pdf instanceof Blob && (field==='expense' || pdf.type === 'application/pdf')
+      && typeof form.get(field) === 'string' && form.get(field).length <= 16384);
+    return { input: JSON.parse(form.get(field)), receipt: { name: pdf.name, bytes: new Uint8Array(await pdf.arrayBuffer()) } };
   } catch { throw new Problem(400, 'malformed_body'); }
 }
 
 export async function api(request, { authenticate, db, storage }) {
   try {
     const path = new URL(request.url).pathname;
-    const match = /^\/(?:functions\/v1\/)?(?:budget-api|api)\/v1\/projects\/([^/]+)\/(pots|plans)$/.exec(path);
+    const match = /^\/(?:functions\/v1\/)?(?:budget-api|api)\/v1\/projects\/([^/]+)\/(pots|plans|expenses)$/.exec(path);
     requireThat(match && UUID.test(match[1]), 'not_found', 404);
     const [, project, resource] = match;
     const ctx = await authenticate(request, project);
@@ -53,12 +53,12 @@ export async function api(request, { authenticate, db, storage }) {
       res.headers.set('ETag', '"'+result.revision+'"');
       return res;
     }
-    requireThat(request.method === 'POST' && resource === 'plans', 'method_not_allowed', 405);
-    checkAccess(ctx, 'plans.create');
+    requireThat(request.method === 'POST' && resource !== 'pots', 'method_not_allowed', 405);
+    if (resource==='plans') checkAccess(ctx, 'plans.create');
     const condition = /^"([1-9]\d*)"$/.exec(request.headers.get('if-match') ?? '');
     requireThat(condition, 'if_match_required', 428);
-    const { input, receipt } = await parse(request);
-    const result = await service.plan(input, { expected: Number(condition[1]),
+    const { input, receipt } = await parse(request,resource==='plans'?'plan':'expense');
+    const result = await service[resource==='plans'?'plan':'expense'](input, { expected: Number(condition[1]),
       key: request.headers.get('idempotency-key'), receipt });
     return response(result, result.status === 'saved' ? 201 : 409);
   } catch (error) {

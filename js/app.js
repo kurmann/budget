@@ -119,7 +119,7 @@ function confirmDialog(title, text, okLabel, { danger = false } = {}) {
  * type: text | amount | select | date | month | number | checkbox | textarea | files
  * onSubmit receives the values (amounts in Rappen); it may return a message to keep the form open.
  */
-function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, deleteLabel = 'Löschen', intro = '', extras = [] }) {
+function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, alternateSubmit, deleteLabel = 'Löschen', intro = '', extras = [] }) {
   const control = (field) => {
     const id = `f-${field.name}`;
     const required = field.required ? ' required' : '';
@@ -157,6 +157,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         ${onDelete ? `<button type="button" class="danger" id="form-delete">${esc(deleteLabel)}</button><span class="spacer"></span>` : ''}
         <button type="button" data-action="close-dialog">Abbrechen</button>
         <button type="submit" class="primary">${esc(submitLabel)}</button>
+        ${alternateSubmit ? `<button type="submit" value="pay">${esc(alternateSubmit)}</button>` : ''}
       </div>
     </form>`);
 
@@ -190,7 +191,13 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(values[field.name])) return fail(`«${field.label}»: Bitte ein Datum wählen.`, field.name);
       }
     }
-    const message = await onSubmit(values);
+    if (form.dataset.saving) return;
+    form.dataset.saving = 'true';
+    let message;
+    try { message = await onSubmit(values, event.submitter?.value); }
+    catch (error) { message = error.message || 'Speichern fehlgeschlagen.'; }
+    finally { delete form.dataset.saving; }
+    if (!form.isConnected) return;
     if (message) fail(message);
     else closeDialog();
   });
@@ -1010,14 +1017,25 @@ const attachmentFields = (entry) => [
 async function collectAttachments(entry, { files, ...values }) {
   const kept = (entry.attachments ?? []).filter((_, index) => !values[`drop${index}`]);
   const added = (await addFiles(files)).filter((ref) => !kept.some((attachment) => attachment.sha256 === ref.sha256));
-  return [...kept, ...added];
+  return [...new Map([...kept, ...added].map(ref => [ref.sha256, ref])).values()];
 }
 
+const potField = entry => ({ name: 'pot', label: 'Topf', type: 'select', value: entry.pot,
+  options: state.doc.pots.map(pot => ({ value: pot.id, label: pot.name })) });
+async function deleteEntry(table, entry) {
+  const booked = table === 'journal';
+  const count = entry.attachments?.length ?? 0;
+  const detail = booked ? 'Der Saldo wird neu berechnet.' : 'Der gebuchte Saldo bleibt unverändert.';
+  if (await confirmDialog(booked ? 'Buchung löschen?' : 'Planung löschen?',
+    '«' + entry.what + '» entfernen? ' + detail + (count ? ' Verknüpfte Belege werden hier entfernt (' + count + ').' : ''),
+    'Löschen', { danger: true })) remove(table, entry.id);
+}
 function journalForm(id) {
   const entry = find('journal', id) ?? { pot: state.potId, date: today(), what: '', area: '', in: null, out: null, note: '', attachments: [] };
   openForm({
     title: id ? 'Buchung ändern' : 'Neue Buchung',
     fields: [
+      potField(entry),
       { name: 'date', label: 'Datum', type: 'date', value: entry.date, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
       { name: 'area', label: 'Bereich', type: 'text', value: entry.area, list: areaList(entry.pot, DEPOSIT_AREA), hint: 'Gruppiert die Buchungen im Topf, etwa «Möbel» oder «Geräte».' },
@@ -1034,18 +1052,21 @@ function journalForm(id) {
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
       const { date, what, area, note } = values;
-      upsert('journal', id, { pot: entry.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
+      state.potId = values.pot;
+      state.areaFilter = null;
+      upsert('journal', id, { pot: values.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
       return null;
     },
-    onDelete: id ? () => remove('journal', id) : null,
+    onDelete: id ? () => deleteEntry('journal', entry) : null,
   });
 }
 
 function planForm(id) {
-  const entry = find('plan', id) ?? { pot: state.potId, month: today().slice(0, 7), what: '', in: null, out: null, open: false, deposit: false, note: '' };
+  const entry = find('plan', id) ?? { pot: state.potId, month: today().slice(0, 7), what: '', in: null, out: null, open: true, deposit: false, note: '' };
   openForm({
     title: id ? 'Geplanten Eintrag ändern' : 'Neuer geplanter Eintrag',
     fields: [
+      potField(entry),
       { name: 'month', label: 'Monat', type: 'month', value: entry.month, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
       { name: 'area', label: 'Bereich', type: 'text', value: entry.area ?? '', list: areaList(entry.pot) },
@@ -1056,42 +1077,29 @@ function planForm(id) {
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
       datesField(entry),
       ...attachmentFields(entry),
+      ...(id ? [{ name: 'paidOn', label: 'Buchungsdatum', type: 'date', value: today(),
+        hint: 'Nur für «Ins Journal buchen». Dabei werden Änderungen und Belege übernommen und die Planung entfernt.' }] : []),
     ],
-    extras: id ? [{ label: 'bezahlt: ins Journal übernehmen', close: true, run: () => payPlanForm(id) }] : [],
-    onSubmit: async (values) => {
+    alternateSubmit: id ? 'Ins Journal buchen' : null,
+    onSubmit: async (values, action) => {
+      if (action === 'pay' && (!values.paidOn || (!values.in && !values.out))) return 'Datum und Betrag für die Buchung eingeben.';
       const parsed = parseDates(values.dates);
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
       const { month, what, area, open, deposit, note } = values;
-      upsert('plan', id, { pot: entry.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates });
+      const updated = { pot: values.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates };
+      state.potId = values.pot;
+      state.areaFilter = null;
+      if (action === 'pay') {
+        if (!find('plan', id)) return 'Diese Planung ist nicht mehr vorhanden.';
+        change(doc => {
+          doc.journal.push({ id: newId(), ...journalFromPlan(updated, values.paidOn) });
+          doc.plan = doc.plan.filter(item => item.id !== id);
+        });
+      } else upsert('plan', id, updated);
       return null;
     },
-    onDelete: id ? () => remove('plan', id) : null,
-  });
-}
-
-function payPlanForm(id) {
-  const entry = find('plan', id);
-  if (!entry) return;
-  const day = today();
-  openForm({
-    title: 'Ins Journal übernehmen',
-    intro: `«${entry.what}» ist bezahlt oder eingegangen: Der Eintrag wandert aus der Vorausplanung ins Journal.`,
-    submitLabel: 'Übernehmen',
-    fields: [
-      { name: 'date', label: 'Datum', type: 'date', value: day.startsWith(entry.month) ? day : `${entry.month}-01`, required: true },
-      { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
-      { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
-      { name: 'area', label: 'Bereich', type: 'text', value: entry.deposit ? DEPOSIT_AREA : entry.area ?? '', list: areaList(entry.pot, DEPOSIT_AREA) },
-    ],
-    onSubmit: (values) => {
-      if (!values.in && !values.out) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
-      change((doc) => {
-        doc.journal.push({ id: newId(), ...journalFromPlan(entry, values.date), in: values.in, out: values.out, area: values.area });
-        doc.plan = doc.plan.filter((item) => item.id !== id);
-      });
-      return null;
-    },
+    onDelete: id ? () => deleteEntry('plan', entry) : null,
   });
 }
 
