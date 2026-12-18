@@ -43,6 +43,10 @@ wird beim ersten gültigen Commit fest gebunden. Alle Töpfe dieses Haushalts ge
 
 ## 3. Anmeldung und genau zwei freigeschaltete Konten
 
+Das Dashboard der Probe erlaubt die Änderung der Standardvorlage erst mit eigenem SMTP.
+Die Standardmail enthält lediglich einen Link. Vor dem ersten Codeversand SMTP einrichten
+und die Vorlage «Magic link or OTP» auf einen sichtbaren Zahlencode umstellen.
+
 Unter Authentication die E-Mail-Anmeldung aktivieren und öffentliche Neuregistrierung deaktivieren.
 Die beiden persönlichen Nutzer unter Authentication → Users anlegen und bestätigen/einladen.
 Im Magic-Link-E-Mail-Template `{{ .Token }}` als sichtbaren Einmalcode ausgeben. Die App fordert
@@ -123,8 +127,10 @@ URL, Publishable Key und Projekt-UUID sind keine geheimen Administrationsschlüs
 des persönlichen Kontos bleibt im lokalen WebKit-Profil. Für den Prototyp gibt es noch keinen
 separaten nativen Keychain-Adapter. Nicht durch Service Role oder persönliche Management-Tokens ersetzen.
 
-Der momentan übergebene Mac-Testbau hat bewusst **keine Cloud-Konfiguration** und arbeitet
-im isolierten Repo-Ordner `.local/probe`. Persönliche Dokumente wurden nicht übernommen.
+Der Offline-Testbau arbeitet im isolierten Repo-Ordner `.local/probe`.
+Der separate signierte Mac-Testbau mit Cloud-Konfiguration liegt lokal in
+`.local/cloud/Finanzwerkstatt.app`. Für die Probe nur einen Ordner mit erfundenen Daten wählen.
+Beide Bauten verwenden dieselbe App-Kennung. Immer nur einen davon öffnen.
 
 ## 7. Tatsächliche Live-Abnahme
 

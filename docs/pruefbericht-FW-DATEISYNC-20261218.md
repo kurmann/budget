@@ -16,7 +16,7 @@ Alle Proben verwenden erfundene Daten. Persönliche Finanzdokumente wurden nicht
 - Erneuter Versuch nach Verbindungsrückkehr/Start und alle 30 Sekunden bei eingerichteter Cloud.
   Saubere lokale Stände können einen geprüften Cloud-Stand übernehmen; offene Formulare und ungespeicherte
   Änderungen werden dabei erhalten. Bei Konflikt entscheidet der Mensch.
-- SQL-Migration, Edge Function und Pages-Build vorbereitet. Noch kein Cloud-Projekt konfiguriert.
+- SQL-Migration, Edge Function und Pages-Build vorbereitet. Cloud-Stand siehe Nachtrag.
 
 ## Lokal automatisiert geprüft
 
@@ -56,7 +56,7 @@ Alle Proben verwenden erfundene Daten. Persönliche Finanzdokumente wurden nicht
 
 ## Noch nicht live geprüft / Grenzen
 
-- **Kein Cloudflare-Deployment und kein reales Supabase-Projekt vorhanden.** Kein echter OTP-Versand,
+- **Erste Probe vor Einrichtung der Cloud.** Kein echter OTP-Versand,
   keine echte Auth-Sitzung, kein reales Storage-Objekt und kein Mac↔Web-Live-Abgleich geprüft.
 - PGlite läuft über eine Verbindung; echte konkurrierende PostgreSQL-Sitzungen, RLS/Storage am Dienst,
   Netzfehler am Dienst und die Edge-Laufzeit müssen im vorbereiteten Live-Abnahmeplan folgen.
@@ -83,3 +83,6 @@ Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf
   Die Edge Function wurde mit zehn Modulen über `deno bundle --platform deno`
   gebündelt, im Dashboard vor dem Deploy vollständig zurückgelesen und bereitgestellt.
   Diese Einrichtung allein belegt keinen erfolgreichen Abgleich.
+- Auth-Einstellungen über die öffentliche API nachgeprüft. E-Mail aktiv und Registrierung
+  gesperrt. Ein POST ohne Sitzung mit Publishable Key erhielt HTTP 401. Die zusätzliche
+  Legacy-JWT-Prüfung war zu diesem Zeitpunkt aktiv. SMTP und OTP noch offen.
