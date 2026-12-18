@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.budget-api]
 verify_jwt = false
+
+[functions.budget-mcp]
+verify_jwt = false

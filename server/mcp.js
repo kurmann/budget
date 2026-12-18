@@ -26,7 +26,7 @@ export async function mcp(request,{identity,grants,db,storage,project,resource})
     if (!UUID.test(project) || !resource || new URL(resource).protocol!=='https:') return response({},503);
     if (request.method!=='POST') return response({},405);
     const origin = request.headers.get('origin');
-    if (origin && origin!==new URL(resource).origin) return response({},403);
+    if (origin && origin!==new URL(resource).origin && origin!=='https://finanzen.kurmann.swiss') return response({},403);
     const user = await identity(request);
     if (!user?.client || user.audience!==resource || !UUID.test(user.actor)) return response({},401);
     const {actor,client}=user;
