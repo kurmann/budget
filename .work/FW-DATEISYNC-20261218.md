@@ -14,7 +14,7 @@ updated_at: 2026-12-18
 Dateiweiser Abgleich, echte lokale BagIt-Ablage, Einrichtung und Beispieldatenprüfungen.
 Kein Produktrelease beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
 
-candidate_commit: 758166d68e14cc0068efaac39269df88e221f38a
+candidate_commit: c73abde7f00fecd1a23fe77cc1175faa862a6a5e
 review: https://github.com/kurmann/budget/pull/1
 
 Patrick bestätigt eine Haushaltskassette mit mehreren Töpfen, Mac/Web vor MCP;
@@ -28,3 +28,10 @@ Genau ein Mitglied. Legacy-JWT nur für budget-files aus. Ohne Sitzung und mit u
 Offen sind SMTP, OTP-Anmeldung, zweites Konto und Live-Abgleich. Kein Cloud-Abnahmestand.
 Technische Übergabe: docs/pruefbericht-FW-DATEISYNC-20261218.md und docs/einrichtung.md.
 Kein Produktrelease, keine Release-Zuständigkeit beansprucht, keine persönlichen Dokumente übernommen.
+
+
+Web-Folgeprobe mit verpflichtender Anmeldung, automatischem Öffnen und Sichern,
+Dateien in IndexedDB pro Benutzer, geprüftem Import und optionalem Export.
+52 Tests grün. E-Mail-Code lokal simuliert, Sitzung, Neuaufruf und Logout im Browser geprüft.
+Cloudflare-Weiterleitung von index.html im Service Worker berücksichtigt.
+Entscheid für Passkeys auf finanzen.kurmann.swiss in docs/finanzwerkstatt-prototyp.md.
