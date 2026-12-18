@@ -1,3 +1,6 @@
-status: idle
-
-Finanzwerkstatt v0.5.0 (599670a) am 18.12.2026 ausgeliefert. FW-DATEISYNC-20261218 und FW-API-20261218.
+status: integrating
+manager: codex-macbook
+branch: codex/plattform
+base: 599670a
+features: FW-API-20261218, FW-AUSGABEN-20261218, FW-PLATTFORM-20261218
+mode: direct

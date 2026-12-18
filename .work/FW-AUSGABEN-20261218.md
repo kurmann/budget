@@ -7,8 +7,8 @@ branch: codex/ausgaben-belege
 base_commit: dc5479e
 base_version: 0.5.0
 bump: minor
-mode: test
-status: testbau
+mode: direct
+status: integrating
 updated_at: 2026-12-18
 
 Auftrag Patrick nach FW-API-20261218. Bestehende MCP-Verbindungen erhalten.
@@ -24,3 +24,4 @@ Cloudflare-Dateien und Discovery live geprüft, anonym 401 und bestehendes
 list_plans nach erneuter Autorisierung live erfolgreich. Neue Werkzeuge im
 ChatGPT-Konto noch nicht sichtbar. Echte Chat-Datei, neue Schreibvorgänge
 im Cloud-Chat und Mac-Cloud-Rundlauf separat prüfen. Kein Release-Tag.
+Nachtauftrag 18.12.2026 ersetzt die Testbau-Abnahme durch direkten Release mit FW-PLATTFORM-20261218.
