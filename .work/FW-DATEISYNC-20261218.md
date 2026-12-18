@@ -7,12 +7,12 @@ branch: codex/dateiabgleich
 base_commit: 8ec6226
 base_version: 0.4.0
 bump: minor
-mode: testbau
-status: testbau-vorgelegt
+mode: release
+status: released
 updated_at: 2026-12-18
 
 Dateiweiser Abgleich, echte lokale BagIt-Ablage, Einrichtung und Beispieldatenprüfungen.
-Kein Produktrelease beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
+Ursprünglich als Testbau beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
 
 candidate_commit: 1c2f2bd54fc0cff98d087b33c3ec4996e4b52b86
 review: https://github.com/kurmann/budget/pull/1
@@ -77,4 +77,13 @@ Interop erzeugt. PDF und PNG aus dem Testhaushalt öffneten sich mit der Standar
 Vorschau, Revision 3 blieb erhalten. 58 JS-/SQL- und 6 Swift-Tests bestanden.
 Live-Skripte, Service Worker und drei Web-Icons bytegleich zum Build. Neuer Tab im
 Modultest geprüft. Browsersteuerung blockierte die isolierte Blob-Navigation.
-Keine Bestätigung des echten Tab-Wechsels in Safari. Kein Produktrelease.
+Keine Bestätigung des echten Tab-Wechsels in Safari. Stand vor Release.
+
+## Auslieferung 18.12.2026
+Patrick beauftragte den gemeinsamen Release 0.5.0, Build 2. Commit 599670a,
+main und Tag auf GitHub und SSD, Mac im Apphouse einschliesslich Manifest und
+auf dem MacBook installiert. 61 JS- und 6 Swift-Tests, Deno, lokale HTTP-Probe
+mit Test-PDF, Signatur und Rückleseprüfung bestanden. GitHub Pages und
+Cloudflare-Produktion mit 0.5.0 im Browser geprüft. Kein erneuter persönlicher
+Login. API und MCP als lokal geprüfter Quellcode enthalten. Keine neue
+Supabase-Funktion aktiviert. OAuth, zweites Konto und Live-Konflikttest offen.
