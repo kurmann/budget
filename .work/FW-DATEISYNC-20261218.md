@@ -23,7 +23,8 @@ später finanzen.kurmann.swiss. Mac-Prototyp: native Swift/WebKit-App mit echtem
 Mac-Neustart und manuelle Planung 18.50 CHF, vollständiger ZIP-Export mit shasum,
 sowie echte IndexedDB und Browser-Neuladen bei abgeschaltetem Server tatsächlich geprüft.
 Mac-Folgeprobe mit automatischer Sicherung, nativem Menü und Export einer separaten Vorschau geprüft.
-Supabase-Schema, privater Bucket und Funktion eingerichtet. Offen sind Pages, SMTP,
-persönliche Anmeldung und Live-Abgleich. Kein Cloud-Abnahmestand.
+Supabase-Schema, privater Bucket und Funktion eingerichtet. Pages-Probe 7904c3d auf https://finanzwerkstatt.pages.dev, Startseite und JS bytegleich geprüft.
+Genau ein Mitglied. Legacy-JWT nur für budget-files aus. Ohne Sitzung und mit ungültigem Token jeweils 401.
+Offen sind SMTP, OTP-Anmeldung, zweites Konto und Live-Abgleich. Kein Cloud-Abnahmestand.
 Technische Übergabe: docs/pruefbericht-FW-DATEISYNC-20261218.md und docs/einrichtung.md.
 Kein Produktrelease, keine Release-Zuständigkeit beansprucht, keine persönlichen Dokumente übernommen.
