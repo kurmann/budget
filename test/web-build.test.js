@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, cp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { runInNewContext } from 'node:vm';
+
+test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeichern', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'budget-build-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const path of ['tools/build-sync.mjs','js','css','index.html']) await cp(new URL('../'+path, import.meta.url),join(dir,path),{recursive:true});
+  execFileSync(process.execPath,['tools/build-sync.mjs'],{cwd:dir,env:{
+    BUDGET_SUPABASE_URL:'https://example.supabase.co',BUDGET_SUPABASE_PUBLIC_KEY:'sb_publishable_demo',
+    BUDGET_PROJECT_ID:'11111111-1111-4111-8111-111111111111',
+  }});
+  const scope='https://example.pages.dev/';
+  const events={};
+  const cache=new Set();
+  runInNewContext(await readFile(join(dir,'dist/sw.js'),'utf8'),{
+    URL, location:new URL(scope), self:{registration:{scope}, location:new URL(scope),addEventListener:(name,fn)=>{events[name]=fn;}},
+    caches:{open:async()=>({addAll:urls=>urls.forEach(url=>cache.add(url)),match:url=>cache.has(url)?url:null})},
+  });
+  let task;
+  events.install({waitUntil:p=>{task=p;}});
+  await task;
+  assert.ok(cache.has(scope));
+  assert.ok(!cache.has(scope+'index.html'));
+  events.fetch({request:{method:'GET',mode:'navigate',url:scope},respondWith:p=>{task=p;}});
+  assert.equal(await task,scope);
+  events.fetch({request:{method:'GET',url:'https://example.supabase.co/auth/v1/user'},respondWith:()=>assert.fail()});
+});

@@ -64,17 +64,18 @@ async function walk(folder) {
 await walk('js/'); await walk('css/');
 const digest = createHash('sha256');
 for (const path of assets.sort()) digest.update(await readFile(new URL(path, output)));
-const cache = `budget-shell-${digest.digest('hex').slice(0, 20)}`;
+const cache = `budget-shell-root-${digest.digest('hex').slice(0, 20)}`;
 await writeFile(new URL('sw.js', output), `const CACHE = ${JSON.stringify(cache)};
 const ASSETS = ${JSON.stringify(assets)};
-const urls = ASSETS.map(path => new URL(path, self.registration.scope).href);
+// Pages redirects /index.html to /. A redirected response cannot satisfy a navigation.
+const urls = ASSETS.map(path => new URL(path === 'index.html' ? './' : path, self.registration.scope).href);
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(urls))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('budget-shell-') && key !== CACHE).map(key => caches.delete(key))))));
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   url.search = ''; url.hash = '';
-  const target = event.request.mode === 'navigate' ? new URL('index.html', self.registration.scope).href : url.href;
+  const target = event.request.mode === 'navigate' ? self.registration.scope : url.href;
   if (!urls.includes(target)) return;
   event.respondWith(caches.open(CACHE).then(cache => cache.match(target)).then(response => response || fetch(event.request)));
 });
