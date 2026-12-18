@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -euo pipefail
-cd "${0:A:h:h}"
+cd "$(dirname "$0")/.."
 : "${BUDGET_PROJECT_ID:?Projektkennung fehlt}"
 mkdir -p .local/live
 for fn in budget-api budget-mcp; do

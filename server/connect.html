@@ -19,11 +19,14 @@
 <label hidden><input type="checkbox" value="expenses.write"> Ausgaben buchen, ändern und Planungen ins Journal übernehmen</label>
 <label hidden><input type="checkbox" value="receipts.manage"> Belegnamen lesen, Belege hinzufügen, ersetzen und entfernen</label>
 <label hidden><input type="checkbox" value="expenses.delete"> Ausgaben samt Belegverweisen löschen</label>
+<label><input type="checkbox" id="renew"> Zugang nach jeweils 15 Minuten automatisch verlängern. Nach 90 Tagen ohne Verlängerung ist eine neue Freigabe nötig.</label>
 <p>Bestätige nur eine Verbindung, die du gerade selbst gestartet hast. Eine frühere Freigabe für denselben Dienst endet damit.</p>
 <button id="allow">Mit Passkey freigeben</button>
 <button id="cancel">Abbrechen</button>
 </section>
 <p role="status"></p>
+<button hidden id="chatOnly">Nur ChatGPT widerrufen</button>
+<button hidden id="localOnly">Nur lokales Programm widerrufen</button>
 <button hidden id="revoke">Alle Chat-Zugriffe mit Passkey widerrufen</button>
 </main>
 <script type="module" src="/connect.js"></script>

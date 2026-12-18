@@ -17,7 +17,7 @@ if (location.origin!==ORIGIN) {
   $('#target').textContent='Bitte verwende finanzen.kurmann.swiss.';
 } else if (!p.size) {
   $('#target').textContent='Widerrufe die bestehenden Freigaben für dein Konto. Deine App bleibt angemeldet.';
-  $('#revoke').hidden=false;
+  $('#chatOnly').hidden=$('#localOnly').hidden=$('#revoke').hidden=false;
 } else if (!valid) {
   $('#target').textContent='Ungültige Anfrage. Bitte starte die Verbindung im Chat erneut.';
 } else {
@@ -57,11 +57,14 @@ async function confirm(revoke) {
     const credential=await credentialFor(options);
     const {access_token}=await post('/auth/v1/passkeys/authentication/verify',{challenge_id,credential});
     const {code}=await post('/mcp/'+(revoke?'revoke':'approve'),
-      revoke?{}:{client,redirect,challenge,write,resource,extras},access_token);
-    if (revoke) status.textContent='Alle Chat-Zugriffe für dein Konto wurden widerrufen.';
+      revoke?(revoke===true?{}:{client:revoke}):{client,redirect,challenge,write,resource,extras,renew:$('#renew').checked},access_token);
+    if (revoke) status.textContent='Die gewählte Freigabe wurde widerrufen.';
     else { status.textContent='Freigegeben. Zurück zum Chat …';finish({code}); }
   } catch(err) { status.textContent=err.message;controls.forEach(el=>el.disabled=false); }
 }
 $('#allow').onclick=()=>confirm(false);
 $('#revoke').onclick=()=>confirm(true);
 $('#cancel').onclick=()=>{if(valid&&location.origin===ORIGIN)finish({error:'access_denied'});};
+
+$('#chatOnly').onclick=()=>confirm('finanzwerkstatt-chatgpt');
+$('#localOnly').onclick=()=>confirm('finanzwerkstatt-desktop');

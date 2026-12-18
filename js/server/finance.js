@@ -2,7 +2,7 @@ import {checkAccess,Problem,requireThat,UUID,pdfLimit} from './validation.js';
 export {checkAccess,Problem,requireThat,UUID,pdfLimit};
 import {mutate,listExpenses} from './expenses.js';
 import { sha256Hex, writeCassette } from '../core/cassette.js';
-import { materialize, uploadRevision } from '../core/file-revision.js';
+import { overview, materialize, uploadRevision } from '../core/file-revision.js';
 import { potBalance } from '../core/pots.js';
 import { fileService } from './file-service.js';
 
@@ -31,26 +31,27 @@ export function finance(ctx, db, storage) {
     put: (hash, bytes) => call('put', { hash }, bytes),
     commit: value => call('commit', value),
   };
-  async function read(permission) {
+  async function read(permission, summary = false) {
     checkAccess(ctx, permission);
     const { revision, directory } = await call('head');
     requireThat(directory, 'household_not_initialized', 409);
+    if (summary) return { revision, ...await overview(directory, files.get) };
     const { opened } = await materialize(directory, files.get);
     return { revision, ...opened };
   }
   return {
     async expenses() {
-      const {revision,doc}=await read('expenses.read');
+      const {revision,doc}=await read('expenses.read', true);
       return {revision,currency:doc.currency,expenses:listExpenses(doc,ctx.permissions)};
     },
     expense(input,options) { return mutate({ctx,files,call,read},input,options); },
     async pots() {
-      const { revision, doc } = await read('pots.read');
+      const { revision, doc } = await read('pots.read', true);
       return { revision, currency: doc.currency, pots: doc.pots.map(({ id, name }) =>
         ({ id, name, balanceMinor: potBalance(doc, id) })) };
     },
     async plans() {
-      const { revision, doc } = await read('plans.read');
+      const { revision, doc } = await read('plans.read', true);
       return { revision, currency: doc.currency, plans: doc.plan.filter(p => p.out > 0 && !p.deposit)
         .map(p => ({ id: p.id, pot: p.pot, month: p.month, what: p.what, amountMinor: p.out,
           open: p.open, receipts: p.attachments?.length ?? 0 })) };

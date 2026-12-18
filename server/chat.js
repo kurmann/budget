@@ -48,16 +48,30 @@ export async function chat(req,deps) {
     if (route==='/token') {
       requireThat(type==='application/x-www-form-urlencoded','invalid_request',400);
       const form=new URLSearchParams(body);
-      const code=form.get('code'),verifier=form.get('code_verifier'),redirect=form.get('redirect_uri');
-      const client=clientFor(redirect);
-      requireThat(/^(?:[0-9a-f]\.)?[\w-]{43}$/.test(code??'') && /^[a-zA-Z0-9._~-]{43,128}$/.test(verifier??'')
-        && form.get('client_id')===client && form.get('grant_type')==='authorization_code'
+      const renewing=form.get('grant_type')==='refresh_token';
+      const client=form.get('client_id'),redirect=form.get('redirect_uri');
+      const verifier=form.get('code_verifier');
+      requireThat(new Set(form.keys()).size===Array.from(form.keys()).length
         && (!form.has('resource') || form.get('resource')===resource),'invalid_grant',400);
-      const mask=maskOf(code);
-      const token=mask.toString(16)+'.'+random();
-      const s=await session('exchange',{code:await digest(code),client,redirect,challenge:await digest(verifier),token:await digest(token)});
+      let code=form.get('code');
+      if (renewing) {
+        requireThat(!form.has('scope'),'invalid_scope',400);
+        code=form.get('refresh_token')?.match(/^fr_([0-9a-f]\.[\w-]{43})$/)?.[1];
+      } else {
+        requireThat(form.get('grant_type')==='authorization_code' && client===clientFor(redirect)
+          && /^[a-zA-Z0-9._~-]{43,128}$/.test(verifier??''),'invalid_grant',400);
+      }
+      requireThat(/^(?:[0-9a-f]\.)?[\w-]{43}$/.test(code??''),'invalid_grant',400);
+      // The stored digest binds the permissions prefix to the original grant.
+      const mask=maskOf(code),prefix=mask.toString(16)+'.';
+      const token=prefix+random(),next=prefix+random();
+      const common={project,client,token:await digest(token),next:await digest(next)};
+      const s=renewing
+        ? await session('refresh',{...common,refresh:await digest(code)})
+        : await session('exchange',{...common,code:await digest(code),redirect,challenge:await digest(verifier)});
       requireThat(s?.project===project,'invalid_grant',400);
-      return response({access_token:'fw_'+token,token_type:'Bearer',expires_in:900,scope:grantsFor(s.write,mask).join(' ')});
+      return response({access_token:'fw_'+token,token_type:'Bearer',expires_in:900,
+        ...(s.renew?{refresh_token:'fr_'+next}:{}),scope:grantsFor(s.write,mask).join(' ')});
     }
     requireThat(type==='application/json','invalid_request',400);
     const data=JSON.parse(body);
@@ -66,13 +80,14 @@ export async function chat(req,deps) {
         && (!data.token_endpoint_auth_method||data.token_endpoint_auth_method==='none'),'invalid_client_metadata',400);
       const client_id=clientFor(data.redirect_uris[0]);
       return response({client_id,redirect_uris:data.redirect_uris,token_endpoint_auth_method:'none',
-        grant_types:['authorization_code'],response_types:['code']},201);
+        grant_types:['authorization_code','refresh_token'],response_types:['code']},201);
     }
     requireThat(route==='/approve'||route==='/revoke','not_found',404);
     requireThat(origin===ORIGIN,'forbidden',403);
     const {actor}=await personal(req,project,identity,db);
     if (route==='/revoke') {
-      await session('revoke',{actor,project});
+      requireThat(data.client===undefined || ['finanzwerkstatt-chatgpt','finanzwerkstatt-desktop'].includes(data.client),'invalid_client',400);
+      await session('revoke',{actor,project,client:data.client});
       return response({revoked:true});
     }
     const {client,redirect,challenge,write}=data;
@@ -83,7 +98,7 @@ export async function chat(req,deps) {
       && (!extras.length || extras.includes('expenses.read')),'invalid_scope',400);
     const mask=extraScopes.reduce((bits,s,i)=>extras.includes(s)?bits|(1<<i):bits,0);
     const code=mask.toString(16)+'.'+random();
-    await session('approve',{actor,project,client,redirect,challenge,write,code:await digest(code)});
+    await session('approve',{actor,project,client,redirect,challenge,write,renew:data.renew===true,code:await digest(code)});
     return response({code});
   } catch(err) {
     if (err instanceof Problem) return response({error:err.message},err.status);

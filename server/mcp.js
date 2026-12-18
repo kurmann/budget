@@ -70,7 +70,7 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
     if (!permissions.length) return response({},403);
     const allowed=tools.filter(tool=>permissions.includes(tool.permission));
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
-    const server=new Server({name:'finanzwerkstatt',version:'0.2.0'},{capabilities:{tools:{}}});
+    const server=new Server({name:'finanzwerkstatt',version:'0.3.0'},{capabilities:{tools:{}}});
     server.setRequestHandler(ListToolsRequestSchema,()=>({tools:allowed.map(t=>t.definition)}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
       const tool=allowed.find(t=>t.definition.name===params.name);

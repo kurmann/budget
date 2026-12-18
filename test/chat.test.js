@@ -16,6 +16,7 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   const env=await environment();t.after(()=>env.sql.close());
   const {sql}=env;
   await sql.exec(await readFile(new URL('../supabase/chat.sql',import.meta.url),'utf8'));
+  await sql.exec(await readFile(new URL('../supabase/chat-refresh.sql',import.meta.url),'utf8'));
   const example=await buildExample(sha256Hex);
   await exchangeCassette(pendingCassette(await writeCassette(example.doc,example.attachments),0),env.client(alice));
   const resource='https://example.invalid/functions/v1/budget-mcp';
@@ -40,6 +41,29 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   const approve=async(write=true,extras=[])=>(await (await send('/approve',{...params,write,extras})).json()).code;
   const exchange=(code,extra={})=>send('/token',new URLSearchParams({code,client_id:client,redirect_uri:redirect,
     grant_type:'authorization_code',code_verifier:verifier,resource,...extra}));
+  const issue=async()=> (await exchange((await (await send('/approve',{...params,renew:true,extras:['expenses.read']})).json()).code)).json();
+  const refresh=(token,opts={})=>send('/token',new URLSearchParams({grant_type:'refresh_token',client_id:client,resource,refresh_token:token,...opts}));
+  assert.equal((await (await exchange(await approve())).json()).refresh_token,undefined);
+  const initial=await issue();
+  assert.ok(initial.refresh_token);
+  await sql.exec("update budget_files.chat_sessions set valid_until=now()-interval '1 minute'");
+  for(const opts of [{client_id:'wrong'},{resource:'wrong'},{scope:'expenses.delete'}])
+    assert.equal((await refresh(initial.refresh_token,opts)).status,400);
+  const rotated=await (await refresh(initial.refresh_token)).json();
+  assert.ok(rotated.refresh_token && rotated.refresh_token!==initial.refresh_token);
+  assert.equal(rotated.scope,initial.scope);
+  assert.equal((await refresh(initial.refresh_token)).status,400);
+  assert.equal((await refresh(rotated.refresh_token)).status,400);
+  assert.equal((await send('/',{}, {authorization:'Bearer '+rotated.access_token})).status,401);
+  const idle=await issue();
+  await sql.exec("update budget_files.chat_sessions set idle_until=now()-interval '1 second'");
+  assert.equal((await refresh(idle.refresh_token)).status,400);
+  const active=await issue();
+  await send('/revoke',{client:'finanzwerkstatt-chatgpt'});
+  const renewed=await (await refresh(active.refresh_token)).json();
+  assert.ok(renewed.refresh_token);
+  await send('/revoke',{client});
+  assert.equal((await refresh(renewed.refresh_token)).status,400);
   const old=await approve();
   await sql.exec("update budget_files.chat_sessions set code_until=now()-interval '1 second'");
   assert.equal((await exchange(old)).status,400);

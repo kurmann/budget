@@ -1,3 +1,4 @@
+import { verifiedBlob } from './core/file-revision.js?v=0.5.0';
 import { canOpen, openAttachment } from './core/attachment.js?v=0.5.0';
 import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.5.0';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
@@ -9,7 +10,7 @@ import { budgetCsv, journalCsv } from './core/csv.js?v=0.5.0';
 import { datesToText, parseDates } from './core/dates.js?v=0.5.0';
 import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.5.0';
 import { buildExample } from './core/example.js?v=0.5.0';
-import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.5.0';
+import { ATTACHMENT_TABLES, referencedAttachments, canonical, emptyDoc, newId } from './core/model.js?v=0.5.0';
 import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.5.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
@@ -412,7 +413,7 @@ async function save(saveAs) {
   const source = state.doc;
   let bytes;
   try {
-    bytes = await writeCassette(canonical(source), new Map(state.attachments));
+    bytes = await writeCassette(canonical(source), await completeAttachments(source, new Map(state.attachments)));
     if (nativeBridge) {
       const result = await nativeExport(nativeBridge, bytes, proposedFileName());
       if (result.done && state.doc === source && !state.syncRecord) {
@@ -1190,10 +1191,31 @@ function reconcileBooking(potId, counted, date) {
   });
 }
 
+async function completeAttachments(doc, attachments) {
+  if (web) for (const hash of referencedAttachments(doc).keys()) {
+    if (!attachments.has(hash)) attachments.set(hash, await verifiedBlob(hash, cloud.get));
+  }
+  return attachments;
+}
+
 async function viewAttachment(table, entryId, sha256, save = false) {
   if (!ATTACHMENT_TABLES.includes(table)) return;
   const attachment = find(table, entryId)?.attachments?.find((candidate) => candidate.sha256 === sha256);
-  const content = state.attachments.get(sha256);
+  let content = state.attachments.get(sha256);
+  if (web && attachment && !content) {
+    const cache = state.attachments;
+    const tab = !save && canOpen(attachment.ext) ? window.open('about:blank', '_blank') : null;
+    if (tab) tab.opener = null;
+    try {
+      content = await verifiedBlob(sha256, cloud.get);
+      if (cache !== state.attachments) { tab?.close(); return; }
+      cache.set(sha256, content);
+      if (tab) return openAttachment(attachment, content, null, download, {
+        URL, setTimeout: window.setTimeout.bind(window), open: url => tab.location.replace(url),
+      });
+      if (!save && canOpen(attachment.ext)) return showMessage('Beleg geladen', ['Bitte erneut öffnen oder Pop-ups erlauben.']);
+    } catch (error) { tab?.close(); return showMessage('Beleg nicht verfügbar', [error.message]); }
+  }
   if (!attachment || !content) {
     showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht im Haushalt.']);
     return;
@@ -1226,7 +1248,7 @@ async function enterWeb() {
   opening = true;
   render();
   try {
-    const workspace = await syncLock(() => openHousehold(cloud, webDatabase));
+    const workspace = await syncLock(() => openHousehold(cloud, webDatabase, true));
     syncStore = workspace.store;
     if (workspace.record) showSyncedCassette(workspace.record, workspace.opened);
     void retrySync();
@@ -1304,7 +1326,7 @@ async function saveWorking() {
         throw new Error('Der Arbeitsordner enthält eine andere Fassung. Sichere deine Änderungen über «Kassette exportieren».');
       }
       if (state.problems.length) throw new Error('Bitte zuerst die gemeldeten Kassettenfehler prüfen.');
-      const record = pendingCassette(await writeCassette(snapshot, attachments), working?.revision ?? 0);
+      const record = pendingCassette(await writeCassette(snapshot, await completeAttachments(snapshot, attachments)), working?.revision ?? 0);
       if (state.doc !== source) return;
       await syncStore.save(record);
       if (state.doc?.id !== source.id) return;
@@ -1489,7 +1511,7 @@ async function backgroundSync() {
   if (!syncStore || !cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open) return;
   if (!state.syncRecord) {
     if (web && !state.doc) await syncLock(async () => {
-      const workspace = await openHousehold(cloud, webDatabase);
+      const workspace = await openHousehold(cloud, webDatabase, true);
       if (workspace.record && !state.doc && !dialog.open) showSyncedCassette(workspace.record, workspace.opened);
     }).catch(error => { syncStatus = error.message; });
     return;
@@ -1499,6 +1521,16 @@ async function backgroundSync() {
     await syncLock(async () => {
       const working = await syncStore.read();
       if (working?.operation || !sameRevision(working, state.syncRecord)) return;
+      if (web) {
+        const head = await cloud.read();
+        if (head.revision === working.revision) return;
+        const workspace = await openHousehold(cloud, webDatabase, true);
+        if (workspace.record && state.doc === original && !state.dirty && !dialog.open) {
+          syncStore = workspace.store;
+          showSyncedCassette(workspace.record, workspace.opened);
+        }
+        return;
+      }
       const outcome = await exchangeCassette(working, cloud);
       if (outcome.status !== 'received' || state.doc !== original || state.dirty || dialog.open) return;
       await syncStore.save(outcome.record);

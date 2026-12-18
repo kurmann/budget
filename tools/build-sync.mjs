@@ -50,6 +50,7 @@ if (endpoint) {
   const {authorizationServer}=await import('../server/metadata.js');
   const {ORIGIN}=await import('../js/core/passkeys.js');
   const metadata=authorizationServer(ORIGIN+'/mcp');
+  await cp(new URL("server/components.json",root),new URL("components.json",output));
   const worker=await readFile(new URL('server/proxy.js',root),'utf8');
   await writeFile(new URL('_worker.js',output),worker.replace('export async function proxy','async function proxy').replace('__APP_ORIGIN__',ORIGIN).replace('__BACKEND_ORIGIN__',endpoint));
   const include=['/api','/mcp','/.well-known/oauth-protected-resource'].flatMap(path=>[path,path+'/*']);

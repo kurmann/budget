@@ -40,3 +40,12 @@ test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeic
   assert.equal(await task,scope);
   events.fetch({request:{method:'GET',url:'https://example.supabase.co/auth/v1/user'},respondWith:()=>assert.fail()});
 });
+
+test('Komponenten halten veröffentlichte Versionsverträge ein', async () => {
+  const load = path => readFile(new URL('../'+path,import.meta.url),'utf8');
+  const versions = JSON.parse(await load('server/components.json'));
+  assert.ok((await load('server/mcp.js')).includes("version:'"+versions.mcp+"'"));
+  assert.ok((await load('js/core/file-revision.js')).includes("'"+versions.sync+"'"));
+  assert.equal(versions.api.split('.')[0], '1');
+  assert.match(versions.web,/^\d+\.\d+\.\d+$/);
+});
