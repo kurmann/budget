@@ -43,3 +43,28 @@ Persönliche Bestätigung, Mac-Rückruf und authentifizierter Live-Abgleich auss
 Nachtrag zur Probe 406b892 · Safari zeigt nach Anmeldung den leeren Haushalt. Supabase bestätigt die Sitzung mit der Methode passkey. Passwortwechsel im Ablauf vorausgesetzt, kein separater Auditnachweis. Mac-Testbau 1218.1947 mit leerem Probeordner geöffnet. Mac-Rückruf und Live-Abgleich noch offen.
 
 Mac-Rückruf erfolgreich. Supabase bestätigt zwei Passkey-Sitzungen für dasselbe Konto. Der Mac konnte den leeren Bestand abrufen. Keine Beispieldaten an das gemeinsame Projekt gebunden. Live-Dateitransfer und zweites Konto bleiben offen.
+
+
+## FW-DATEISYNC-20261218 · Live-Probe mit erfundenen Daten
+
+Testbau 1218.1947, Stand 406b892, zwei Passkey-Sitzungen desselben Mitglieds.
+Vorher Revision 0 und freie Dokumentkennung. Der erste Commit bindet das Probeprojekt
+an das Beispieldokument. Für einen anderen echten Haushalt ein separates Projekt
+mit eigener Kennung vorsehen. Keine persönlichen Dokumente verwendet.
+
+| Revision | Aktion | Dateien | Neue SHA-256-Werte | Neue Belege |
+|---|---|---:|---:|---:|
+| 1 | Mac-Beispiel mit Waschmaschinenbeleg in Safari empfangen | 15 | 15 | 1 |
+| 2 | Safari, Anschaffungen, Ofenrohr CHF 18.50 mit PDF auf Mac empfangen | 16 | 6 | 1 |
+| 3 | Nur Buchungstext offline auf Mac geändert, danach in Safari empfangen | 16 | 4 | 0 |
+
+Eine separat signierte Kopie mit connect-src 'none' sperrte nur die Netzaufrufe
+der App. Nach Beenden und erneutem Offline-Start blieb die Änderung ausstehend.
+Der normale Testbau übernahm sie beim Neustart mit gleichem Arbeitsordner automatisch.
+Das Verzeichnis der ausstehenden Fassung entspricht dem bestätigten Stand.
+SQL-Vergleich der drei freigegebenen Verzeichnisse und Storage ergibt 25 eindeutige
+Objekte, das PDF einmal. Keine Mitschrift einzelner Netzwerkaufrufe.
+PDF bytegleich zum Original. Native CLI-Prüfung ohne Fehler. Vollständiger ZIP-Export
+über materialize aus dem lokalen BagIt-Ordner und Wiederimport über cassetteFiles
+mit identischen Pfaden, Grössen und Hashes, beiden Belegen und Buchung über 1850 Rappen.
+Keine Live-Probe mit zweitem Konto, konkurrierenden Änderungen oder Abbruch mitten im Upload.
