@@ -164,3 +164,10 @@ nicht auf Verdacht verschoben werden. Die dann angezeigten DNS-Schritte gezielt 
 Quellen: [Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/),
 [Supabase Passkeys](https://supabase.com/docs/guides/auth/passkeys),
 [Edge-Authentifizierung](https://supabase.com/docs/guides/functions/auth).
+
+## Unabhängiger Ersatzschlüssel und Umstellung des Dateidiensts (FW-API-20261218)
+
+1. Im Web mit dem bisherigen Passkey anmelden. Unter «Haushalt und Konto» auf «Weiteren Passkey hinzufügen» klicken. Im Systemdialog einen FIDO2-Sicherheitsschlüssel mit PIN und Unterstützung für auffindbare Anmeldedaten auswählen. Ein zweites Gerät mit demselben synchronisierten Passkey ist keine unabhängige Reserve.
+2. Die erste Sitzung offen lassen. In einem privaten Fenster die Anmeldung mit dem neuen Sicherheitsschlüssel wählen und das Öffnen des Haushalts prüfen. Den bisherigen Schlüssel separat testen. Den Ersatzschlüssel getrennt aufbewahren.
+3. Vor der Freigabe in einer Testumgebung frische und erneuerte Web- und Mac-Sitzungen prüfen. budget-files und budget-api verlangen eine durch Supabase geprüfte persönliche Sitzung mit passkey in amr und Projektmitgliedschaft. Auch mit gültiger Mitgliedschaft müssen reine Passwort-, E-Mail- und Recovery-Sitzungen am Datenzugang scheitern.
+4. Die Prüfung am Dateidienst schützt die Registrierung neuer Passkeys bei Supabase selbst nicht. Vor der Umstellung die E-Mail-Anmeldung, Wiederherstellung, bestehende Sitzungen und Registrierung weiterer Schlüssel gesondert prüfen. Bei Abschalten des E-Mail-Anbieters braucht die bisherige Ersteinrichtung per Startpasswort einen Ersatz für neue Konten und den Verlust aller Schlüssel. Kein Zugriff auf den Haushalt allein durch die Ersteinrichtung.

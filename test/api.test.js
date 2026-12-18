@@ -26,7 +26,14 @@ test('Supabase bestimmt den Akteur. Fremde und delegierte Tokens erhalten keinen
   };
   assert.equal(await verify({},false),null);
   for (const claim of [{sub:bob},{iss:'other'},{exp:1},{client_id:''}]) assert.equal(await verify(claim),null);
-  for (const claim of [{client_id:'other'},{amr:[]},{aud:'mcp'}]) {
+  const member = await personal(null,project,()=>verify({}),{call:async args=>{
+    assert.deepEqual(args,{actor:alice,project,action:'authorize',value:{}});
+  }});
+  assert.equal(member.actor,alice);
+  const alternate = ['password','otp','magiclink','recovery'].map(method=>({
+    amr:[{method}], user_metadata:{amr:[{method:'passkey'}]}
+  }));
+  for (const claim of [...alternate,{client_id:'other'},{amr:[]},{amr:undefined},{aud:'mcp'}]) {
     await assert.rejects(personal(null,project,()=>verify(claim),{call:assert.fail}),/forbidden/);
   }
 });
