@@ -14,7 +14,7 @@ updated_at: 2026-12-18
 Dateiweiser Abgleich, echte lokale BagIt-Ablage, Einrichtung und Beispieldatenprüfungen.
 Kein Produktrelease beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
 
-candidate_commit: c73abde7f00fecd1a23fe77cc1175faa862a6a5e
+candidate_commit: 406b89201e7efe04fb39b516e80820c019e2ac3a
 review: https://github.com/kurmann/budget/pull/1
 
 Patrick bestätigt eine Haushaltskassette mit mehreren Töpfen, Mac/Web vor MCP;
@@ -35,3 +35,7 @@ Dateien in IndexedDB pro Benutzer, geprüftem Import und optionalem Export.
 52 Tests grün. E-Mail-Code lokal simuliert, Sitzung, Neuaufruf und Logout im Browser geprüft.
 Cloudflare-Weiterleitung von index.html im Service Worker berücksichtigt.
 Entscheid für Passkeys auf finanzen.kurmann.swiss in docs/finanzwerkstatt-prototyp.md.
+
+Passkey-Probe auf finanzen.kurmann.swiss live. App ohne OTP. Ersteinrichtung in Safari
+bis zur Gerätebestätigung geprüft. 56 JS-/SQL- und 4 Swift-Tests grün, Mac signiert.
+Persönliche Bestätigung, Mac-Rückruf und authentifizierter Live-Abgleich ausstehend.
