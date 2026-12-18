@@ -12,9 +12,9 @@ status: testbau-vorgelegt
 updated_at: 2026-12-18
 
 Dateiweiser Abgleich, echte lokale BagIt-Ablage, Einrichtung und Beispieldatenprüfungen.
-Kein Produktrelease beauftragt. Cloudflare-Konto fehlt; Supabase-Zugang noch ungeklärt.
+Kein Produktrelease beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
 
-candidate_commit: 4d1e70067c89bd5ee5cb602fe79786432ea1f078
+candidate_commit: 758166d68e14cc0068efaac39269df88e221f38a
 review: https://github.com/kurmann/budget/pull/1
 
 Patrick bestätigt eine Haushaltskassette mit mehreren Töpfen, Mac/Web vor MCP;
@@ -22,6 +22,8 @@ später finanzen.kurmann.swiss. Mac-Prototyp: native Swift/WebKit-App mit echtem
 50 JS-/SQL-Tests, 4 Swift-Tests, Deno-Typecheck, stabil signierter App/CLI-Bau bestanden.
 Mac-Neustart und manuelle Planung 18.50 CHF, vollständiger ZIP-Export mit shasum,
 sowie echte IndexedDB und Browser-Neuladen bei abgeschaltetem Server tatsächlich geprüft.
-Keine Cloud-Live-Abnahme: Cloudflare-Konto und Supabase-Projekt fehlen.
+Mac-Folgeprobe mit automatischer Sicherung, nativem Menü und Export einer separaten Vorschau geprüft.
+Supabase-Schema, privater Bucket und Funktion eingerichtet. Offen sind Pages, SMTP,
+persönliche Anmeldung und Live-Abgleich. Kein Cloud-Abnahmestand.
 Technische Übergabe: docs/pruefbericht-FW-DATEISYNC-20261218.md und docs/einrichtung.md.
 Kein Produktrelease, keine Release-Zuständigkeit beansprucht, keine persönlichen Dokumente übernommen.
