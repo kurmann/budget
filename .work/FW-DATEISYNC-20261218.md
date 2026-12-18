@@ -14,7 +14,7 @@ updated_at: 2026-12-18
 Dateiweiser Abgleich, echte lokale BagIt-Ablage, Einrichtung und Beispieldatenprüfungen.
 Kein Produktrelease beauftragt. Cloudflare-Konto und Supabase-Projekt eingerichtet.
 
-candidate_commit: 406b89201e7efe04fb39b516e80820c019e2ac3a
+candidate_commit: 1c2f2bd54fc0cff98d087b33c3ec4996e4b52b86
 review: https://github.com/kurmann/budget/pull/1
 
 Patrick bestätigt eine Haushaltskassette mit mehreren Töpfen, Mac/Web vor MCP;
@@ -68,3 +68,13 @@ PDF bytegleich zum Original. Native CLI-Prüfung ohne Fehler. Vollständiger ZIP
 über materialize aus dem lokalen BagIt-Ordner und Wiederimport über cassetteFiles
 mit identischen Pfaden, Grössen und Hashes, beiden Belegen und Buchung über 1850 Rappen.
 Keine Live-Probe mit zweitem Konto, konkurrierenden Änderungen oder Abbruch mitten im Upload.
+
+
+## FW-DATEISYNC-20261218 · Belegansicht und Symbol
+
+Auf Patricks Auftrag im Prototyp 1c2f2bd, Mac-Testbau 1218.2007. Symbol über Bildwerkstatt
+Interop erzeugt. PDF und PNG aus dem Testhaushalt öffneten sich mit der Standard-App
+Vorschau, Revision 3 blieb erhalten. 58 JS-/SQL- und 6 Swift-Tests bestanden.
+Live-Skripte, Service Worker und drei Web-Icons bytegleich zum Build. Neuer Tab im
+Modultest geprüft. Browsersteuerung blockierte die isolierte Blob-Navigation.
+Keine Bestätigung des echten Tab-Wechsels in Safari. Kein Produktrelease.
