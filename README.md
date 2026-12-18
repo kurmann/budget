@@ -1,5 +1,11 @@
 # Budget
 
+**Finanzwerkstatt auf Cloudflare Pages** öffnet den gemeinsamen Haushalt nach Anmeldung.
+Sie sichert Änderungen automatisch. [Einrichtung und aktueller Stand](docs/einrichtung.md)
+und [Arbeitsweise](docs/finanzwerkstatt-prototyp.md) beschreiben diese Ausgabe.
+
+## Lokale Dateiausgabe
+
 Eine kleine Web-App für das Haushaltsbudget: Einnahmen und Budgetposten, dazu beliebig viele **Töpfe** mit Journal,
 Vorausplanung, Wunschliste und Jahresübersicht. Sie läuft ganz im Browser.
 
@@ -296,7 +302,7 @@ Nicht in 0.1.0:
 Der Zweig `codex/dateiabgleich` ergänzt die bestehende Budget-App um eine signierte Mac-Probe
 mit echtem BagIt-Arbeitsordner und dateiweiser privater Cloud-Synchronisation. Eine gemeinsame
 Haushaltskassette trägt mehrere Töpfe. Die Mac-Probe verwendet die vorhandene Oberfläche in WebKit.
-Kein Produktrelease, keine echte Cloud-Installation bestätigt.
+Pages und Supabase sind eingerichtet. Die erfolgreiche persönliche Anmeldung und der Live-Abgleich stehen aus.
 
 - [Fachvertrag und Grenzen](docs/finanzwerkstatt-prototyp.md)
 - [Cloudflare-/Supabase-Einrichtung](docs/einrichtung.md)

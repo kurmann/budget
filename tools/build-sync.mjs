@@ -26,6 +26,9 @@ if (endpoint) {
   // Keep the original controls out of the first paint, also when JavaScript fails.
   html = html.replace('<header class="bar no-print">', '<header hidden class="bar no-print">')
     .replace('<footer class="foot no-print">', '<footer hidden class="foot no-print">')
+    .replace('Budget und Töpfe im Browser. Die Daten bleiben als Datei auf dem eigenen Rechner.',
+      'Gemeinsamen Haushalt und Töpfe nach der Anmeldung bearbeiten.')
+    .replace('Sie lädt nichts nach und schickt nichts weg.', 'Bitte aktiviere JavaScript für die Anmeldung.')
     .replace('<title>Budget</title>', '<title>Finanzwerkstatt</title>');
   html = html.replace("base-uri 'none';", `base-uri 'none'; connect-src ${url.origin};`)
     .replace('<meta name="color-scheme"', `<meta name="budget-sync-url" content="${url.origin}">
