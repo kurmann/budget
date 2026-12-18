@@ -33,3 +33,7 @@ export function nativeBackend(bridge) {
 export async function nativeExport(bridge, bytes, name) {
   return bridge.request('export', { contents: encode(bytes), name });
 }
+
+export function openNativeAttachment(bridge, bytes, { name, ext }) {
+  return bridge.request('openAttachment', { contents: encode(bytes), name: name || 'Beleg', ext });
+}

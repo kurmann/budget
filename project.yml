@@ -34,6 +34,8 @@ targets:
     platform: macOS
     sources:
       - path: Sources/FinanzwerkstattApp
+      - path: Artwork/Finanzwerkstatt.icns
+        buildPhase: resources
       - path: build/Web
         type: folder
         buildPhase: resources
@@ -43,6 +45,7 @@ targets:
     info:
       path: build/Info.plist
       properties:
+        CFBundleIconFile: Finanzwerkstatt.icns
         CFBundleDisplayName: Finanzwerkstatt Prototyp
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

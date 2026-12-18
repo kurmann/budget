@@ -133,3 +133,20 @@ CLI und stabile Signatur. `scripts/testbau.sh --keep` baut ohne Öffnen.
 Die CLI im Bundle bietet `list <Arbeitsordner>` und `check <Kassettenordner>` (JSON, nur lesend).
 
 Aktuelle Prüfungsebenen und offene Live-Prüfungen: `docs/pruefbericht-FW-DATEISYNC-20261218.md`.
+
+## Belege öffnen
+
+Ein Klick auf einen Bild- oder PDF-Beleg in Journal, Planung oder Wunschliste öffnet
+im Web einen eigenen Browser-Tab über eine lokale Blob-URL ohne Zugriff auf das
+Ursprungsfenster. Die Browser-Einstellungen bestimmen die Darstellung. Der Pfeil
+daneben speichert eine Kopie. Andere Dateitypen werden nur zum Download angeboten.
+
+Auf dem Mac erhält die für den Dateityp eingestellte Standard-App eine schreibgeschützte
+temporäre Kopie. Der Dateiname wird bereinigt, die Endung aus einer festen Liste gewählt.
+Beim normalen Beenden entfernt die Finanzwerkstatt diese Kopien. Nach einem Absturz
+können Kopien im temporären Ordner verbleiben. Externe Änderungen fliessen nicht in
+das Archiv zurück. Es wird kein öffentlicher Storage-Link benötigt.
+
+Das Motiv für Mac und Web stammt aus der Bildwerkstatt (Interop image.generate v2,
+openai/flare-2.6). Original in Artwork/Finanzwerkstatt.png, SHA-256
+`0879d263111cdb3e2bc2a23e36b5a795b66ac97ef5002a667935f0a50863ee65`.

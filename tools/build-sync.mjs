@@ -39,7 +39,7 @@ if (endpoint) {
 
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
-for (const folder of ['css', 'js']) {
+for (const folder of ['css', 'js', 'icons']) {
   await cp(new URL(`${folder}/`, root), new URL(`${folder}/`, output), { recursive: true });
 }
 html = html.replace("base-uri 'none';", "base-uri 'none'; worker-src 'self';")
@@ -61,7 +61,7 @@ async function walk(folder) {
     else assets.push(path);
   }
 }
-await walk('js/'); await walk('css/');
+await walk('js/'); await walk('css/'); await walk('icons/');
 const digest = createHash('sha256');
 for (const path of assets.sort()) digest.update(await readFile(new URL(path, output)));
 const cache = `budget-shell-root-${digest.digest('hex').slice(0, 20)}`;

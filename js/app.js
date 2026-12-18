@@ -1,3 +1,4 @@
+import { canOpen, openAttachment } from './core/attachment.js?v=0.4.0';
 import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.4.0';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
@@ -22,7 +23,7 @@ import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
-const INLINE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
+
 
 const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -519,7 +520,13 @@ const entered = (entry) => `<small>${formatAmount(entry.amount)} ${RHYTHM_LABELS
 const datesLine = (entry) => (entry.dates?.length ? `<small>${esc(datesToText(entry.dates).split('\n').join(' · '))}</small>` : '');
 const attachmentLinks = (table, entry) =>
   (entry.attachments ?? [])
-    .map((attachment) => `<small><button type="button" class="link" data-action="view-attachment" data-table="${table}" data-entry="${entry.id}" data-sha="${attachment.sha256}">Beleg: ${esc(attachment.name || 'ansehen')}</button></small>`)
+    .map(({ name, ext, sha256 }) => {
+      const attrs = `type="button" class="link" data-table="${table}" data-entry="${entry.id}" data-sha="${sha256}"`;
+      const label = esc(name || 'Beleg');
+      const title = nativeBridge ? 'Kopie mit der Standard-App öffnen' : 'In neuem Tab öffnen';
+      return `<small><button ${attrs} data-action="view-attachment" title="${canOpen(ext) ? title : 'Herunterladen'}">Beleg: ${label}</button>${canOpen(ext)
+        ? ` <button ${attrs} data-action="download-attachment" aria-label="${label} herunterladen" title="Herunterladen">↓</button>` : ''}</small>`;
+    })
     .join('');
 /** Free texts of the whole budget (pot "") or of a pot, as blocks that open their form. */
 function textsSection(potId) {
@@ -1175,7 +1182,7 @@ function reconcileBooking(potId, counted, date) {
   });
 }
 
-function viewAttachment(table, entryId, sha256) {
+async function viewAttachment(table, entryId, sha256, save = false) {
   if (!ATTACHMENT_TABLES.includes(table)) return;
   const attachment = find(table, entryId)?.attachments?.find((candidate) => candidate.sha256 === sha256);
   const content = state.attachments.get(sha256);
@@ -1183,24 +1190,8 @@ function viewAttachment(table, entryId, sha256) {
     showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht im Haushalt.']);
     return;
   }
-  // Only known image types and PDF are shown in the page; everything else is offered as a download.
-  const type = INLINE_TYPES[attachment.ext];
-  const url = URL.createObjectURL(new Blob([content], { type: type ?? 'application/octet-stream' }));
-  const preview = !type
-    ? '<p class="muted">Für diese Art von Datei gibt es keine Vorschau.</p>'
-    : type === 'application/pdf'
-      ? `<iframe class="preview" src="${url}" title="${esc(attachment.name)}"></iframe>`
-      : `<img class="preview" src="${url}" alt="${esc(attachment.name)}">`;
-  openDialog(
-    `<h2>${esc(attachment.name || 'Beleg')}</h2>${preview}
-     <p class="muted"><small>SHA-256 ${sha256}</small></p>
-     <div class="dialog-buttons">
-       ${type ? `<a href="${url}" target="_blank" rel="noopener">In neuem Tab öffnen</a><span class="spacer"></span>` : ''}
-       <button type="button" id="attachment-download">Herunterladen</button>
-       <button type="button" class="primary" data-action="close-dialog">Schliessen</button></div>`,
-    { wide: true, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 60_000) },
-  );
-  $('#attachment-download').addEventListener('click', () => download(content, attachment.name || `${sha256}.${attachment.ext}`, 'application/octet-stream'));
+  if (save) return download(content, attachment.name || `${sha256}.${attachment.ext}`, 'application/octet-stream');
+  return openAttachment(attachment, content, nativeBridge, download);
 }
 
 // ---------------------------------------------------------------- cassette sync
@@ -1721,6 +1712,7 @@ const actions = {
   },
   'add-wish': () => wishForm(null),
   'edit-wish': ({ id }) => wishForm(id),
+  'download-attachment': ({ table, entry, sha }) => viewAttachment(table, entry, sha, true),
   'view-attachment': ({ table, entry, sha }) => viewAttachment(table, entry, sha),
   'csv-budget': () => download(budgetCsv(state.doc), `${defaultFileName().replace(EXTENSION, '')}-budgetposten.csv`, 'text/csv;charset=utf-8'),
   'csv-journal': ({ id }) => {

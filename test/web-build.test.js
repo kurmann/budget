@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeichern', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'budget-build-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const path of ['tools/build-sync.mjs','js','css','index.html']) await cp(new URL('../'+path, import.meta.url),join(dir,path),{recursive:true});
+  for (const path of ['tools/build-sync.mjs','js','css','icons','index.html']) await cp(new URL('../'+path, import.meta.url),join(dir,path),{recursive:true});
   execFileSync(process.execPath,['tools/build-sync.mjs'],{cwd:dir,env:{
     BUDGET_SUPABASE_URL:'https://example.supabase.co',BUDGET_SUPABASE_PUBLIC_KEY:'sb_publishable_demo',
     BUDGET_PROJECT_ID:'11111111-1111-4111-8111-111111111111',
@@ -24,7 +24,7 @@ test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeic
   let task;
   events.install({waitUntil:p=>{task=p;}});
   await task;
-  assert.ok(cache.has(scope));
+  assert.ok(cache.has(scope)); assert.ok(cache.has(scope+'icons/favicon.png'));
   assert.ok(!cache.has(scope+'index.html'));
   events.fetch({request:{method:'GET',mode:'navigate',url:scope},respondWith:p=>{task=p;}});
   assert.equal(await task,scope);

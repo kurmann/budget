@@ -108,3 +108,17 @@ Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf
   Signierter Mac-Testbau erstellt. Kein E-Mail-Code in der App.
 - Offen sind persönliche Passkey-Erstellung, Wechsel des Startpassworts, echte Anmeldung
   in Safari und Mac-Systemfenster sowie authentifizierter Live-Abgleich mit zwei Konten.
+
+## Nachtrag zur Live-Probe 406b892 und Belegansicht
+
+Mac und Safari mit zwei Passkey-Sitzungen desselben Mitglieds. Drei bestätigte
+Revisionen mit 15, 16 und 16 Dateien. Ofenrohr-Test über CHF 18.50 in Safari
+mit PDF erfasst, bytegleich auf dem Mac angekommen. Netzwerkzugriff nur in
+der Mac-Testkopie gesperrt. Textänderung über Offline-Neustart erhalten und
+nach Wiederverbindung im Web angekommen. Beide Belege in Revision 3 wiederverwendet.
+25 unterschiedliche Storage-Objekte. ZIP-Rundlauf und native BagIt-Prüfung fehlerfrei.
+Zweites Konto, gleichzeitige Konflikte und Abbruch mitten im Upload nur lokal simuliert.
+
+Belegansicht mit Mac-Testbau 1218.2007. 58 JS-/SQL-Tests und 6 Swift-Tests bestanden,
+darunter Tab-Aufruf, Download-Fallback, schreibgeschützte Kopie und ungültige Dateitypen.
+Icon im signierten Bundle bytegleich mit der ICNS-Datei.

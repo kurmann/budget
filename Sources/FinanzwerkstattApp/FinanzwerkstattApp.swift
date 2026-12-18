@@ -42,6 +42,14 @@ import FinanzwerkstattCore
 
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
     static weak var web: WKWebView?
+    static var viewerCopies: [URL] = []
+    func applicationWillTerminate(_ notification: Notification) {
+        for file in Self.viewerCopies {
+            try? FileManager.default.removeItem(at: file)
+            // Remove only empty directories. A viewer may have saved a separate file.
+            _ = rmdir(file.deletingLastPathComponent().path)
+        }
+    }
     static func run(_ action: String) {
         web?.callAsyncJavaScript("globalThis.budgetAction?.(action)", arguments: ["action": action], in: nil, in: .page) { _ in }
     }
@@ -182,6 +190,18 @@ struct BudgetView: NSViewRepresentable {
             if method == "sha256", let text = value["contents"] as? String, let bytes = Data(base64Encoded: text) {
                 reply(id, SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()); return
             }
+            if method == "openAttachment" {
+                guard let text = value["contents"] as? String, let bytes = Data(base64Encoded: text),
+                      let name = value["name"] as? String, let ext = value["ext"] as? String
+                else { throw StoreError.invalid("Ungültiger Beleg.") }
+                let file = try AttachmentCopy.create(bytes: bytes, name: name, ext: ext)
+                Lifecycle.viewerCopies.append(file)
+                guard NSWorkspace.shared.open(file) else {
+                    throw StoreError.invalid("Keine Standard-App zum Öffnen gefunden. Bitte den Beleg herunterladen.")
+                }
+                reply(id, ["done": true])
+                return
+            }
             if method == "export" {
                 guard let text = value["contents"] as? String, let bytes = Data(base64Encoded: text), let name = value["name"] as? String else { throw StoreError.invalid("Ungültiger Export.") }
                 let panel = NSSavePanel(); panel.nameFieldStringValue = URL(fileURLWithPath: name).lastPathComponent
@@ -224,7 +244,7 @@ struct BudgetView: NSViewRepresentable {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         let permitted = url?.scheme == "finanzwerkstatt" && url?.host == "app"
-        decisionHandler(permitted || (navigationAction.targetFrame?.isMainFrame == false && url?.scheme == "blob") ? .allow : .cancel)
+        decisionHandler(permitted ? .allow : .cancel)
     }
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url, url.host == "app" else { urlSchemeTask.didFailWithError(StoreError.invalid("Ungültige App-Ressource.")); return }

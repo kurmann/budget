@@ -18,3 +18,7 @@ bump: minor
 
 ### Anmeldung
 - Passkey auf finanzen.kurmann.swiss für Web und Mac-Systemfenster. Einmalige Einrichtung mit Startpasswort, kein OTP im Anmeldedialog.
+
+### Belege und App-Symbol
+- Bilder und PDFs direkt im Browser-Tab oder in der Standard-App auf dem Mac öffnen. Der Pfeil lädt eine Kopie herunter.
+- Gemeinsames Bildwerkstatt-Symbol im Dock, im Browser und als Touch-Icon.
