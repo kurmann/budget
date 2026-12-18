@@ -48,6 +48,7 @@ Alle Proben verwenden erfundene Daten. Persönliche Finanzdokumente wurden nicht
   nach Speicherung steht der Eintrag in `plan.jsonl`, nicht im Journal.
 - Vollständige `.budget` aus nativem Speicherdialog exportiert, mit dem bestehenden Import-/Prüfwerkzeug
   geöffnet; Manifest (10 Payload-Dateien) und Tagmanifest (4 Tag-Dateien) unabhängig mit `shasum` geprüft.
+- Schliessen des nativen Fensters mit ungespeicherten Änderungen tatsächlich versucht: verständliche Sperrmeldung, Arbeitsfassung bleibt geöffnet; nach Speichern wieder gesichert.
 - Lokale Browser-Probe unter `127.0.0.1`: vollständige Arbeitsfassung in echter IndexedDB gesichert,
   Seite neu geladen und Arbeitsfassung wieder geöffnet. Danach Webserver abgeschaltet, Seite erneut
   geladen: statische Oberfläche aus Service Worker, Haushalt weiterhin aus IndexedDB geöffnet.
