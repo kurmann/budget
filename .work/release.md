@@ -1,3 +1,9 @@
-status: idle
+status: reserved
+owner: codex-macbook
+base: cf07426
+last_tag: v0.4.0
+candidate: 389a6d9
+features: FW-DATEISYNC-20261218, FW-API-20261218
+updated_at: 2026-12-18
 
-Kein Release beansprucht; FW-DATEISYNC-20261218 ist ein Prototyp.
+Patrick beauftragt den integrierten Release. Web und Mac, API/MCP als lokal geprüfter Entwicklungsstand ohne Aktivierung externer Clients.
