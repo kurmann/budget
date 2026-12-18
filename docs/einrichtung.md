@@ -132,11 +132,21 @@ Der separate signierte Mac-Testbau mit Cloud-Konfiguration liegt lokal in
 `.local/cloud/Finanzwerkstatt.app`. Für die Probe nur einen Ordner mit erfundenen Daten wählen.
 Beide Bauten verwenden dieselbe App-Kennung. Immer nur einen davon öffnen.
 
+## Web-Einstieg
+
+Die Pages-Probe unter https://finanzwerkstatt.pages.dev zeigt zuerst die Anmeldung.
+Die statische Oberfläche ist öffentlich. Nur die angemeldete und freigeschaltete Person
+kann den gemeinsamen Haushalt laden. Das mit der Projektverwaltung verbundene GitHub-Konto
+ist kein Login für den Haushalt. Die erste persönliche Mitgliedschaft ist eingerichtet.
+Noch offen sind SMTP, Codeversand und das zweite Konto. Passkeys sind nicht aktiviert worden.
+Verwende auf gemeinsam genutzten Geräten ein persönliches Browserprofil. Vor dem Abmelden
+die Anzeige «Synchronisiert» abwarten. Lokale Kopien verbleiben im Profil.
+
 ## 7. Tatsächliche Live-Abnahme
 
 1. Mac mit erfundener Kassette: lokal speichern, anmelden, abgleichen. Revision 1 im Backend prüfen.
-2. Web in einem zweiten Browserprofil: mit dem zweiten persönlichen Konto anmelden, dieselbe Kassette laden.
-3. Web-Journal ändern, speichern; Uploadprotokoll: unveränderten Beleg nicht nochmals übertragen.
+2. Web in einem zweiten Browserprofil: mit dem zweiten persönlichen Konto anmelden, automatisches Öffnen desselben Haushalts prüfen.
+3. Web-Journal ändern, automatische Sicherung abwarten; Uploadprotokoll: unveränderten Beleg nicht nochmals übertragen.
 4. Neuen erfundenen Beleg hinzufügen; genau ein neuer Inhalt plus geänderte Projektdateien.
 5. Netzwerk unterbrechen, während Dateien hochgeladen werden und nachdem die Freigabe erfolgreich war,
    aber bevor die Antwort ankommt. Wiederholen; keine halbe Revision, kein doppelter Commit.

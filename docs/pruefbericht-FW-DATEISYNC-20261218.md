@@ -86,3 +86,17 @@ Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf
 - Auth-Einstellungen über die öffentliche API nachgeprüft. E-Mail aktiv und Registrierung
   gesperrt. Ein POST ohne Sitzung mit Publishable Key erhielt HTTP 401. Die zusätzliche
   Legacy-JWT-Prüfung war zu diesem Zeitpunkt aktiv. SMTP und OTP noch offen.
+
+## Web-Haushalt und Anmeldeschutz
+
+- 51 Node-/SQL-Tests bestanden. Die zusätzliche Probe prüft die Reihenfolge der
+  Zugriffsprüfung vor dem Browserbestand, die Speicherung als Dateien, direkten Import,
+  Wiederaufnahme, Ablehnung eines anderen Haushalts oder veralteten Imports und die
+  Gegenrichtung über das vorhandene Dateiprotokoll mit PGlite.
+- Lokal im Browser gegen eine simulierte Auth- und Dateischnittstelle mit erfundenen Daten
+  geprüft. Auch mit #beispiel erschien nur die Anmeldung. Konto geöffnet, Haushalt erstellt,
+  Titel geändert, zwei automatische Revisionen beobachtet. Nach Neuladen blieb der Titel
+  erhalten. Nach Abmeldung und erneutem Laden blieb nur die Anmeldung sichtbar.
+- Live vor diesem Web-Update: Supabase-Mitgliedschaft für eine Person geprüft. Nach Umstellung
+  des Gateways ergibt die eigene Prüfung ohne und mit ungültigem Token jeweils HTTP 401.
+  Kein echter OTP-Versand und kein erfolgreicher Live-Datenabgleich nachgewiesen.

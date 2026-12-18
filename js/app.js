@@ -1,5 +1,5 @@
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
-// The local edition stores settings and optional drafts. The sync build also keeps an explicit local working cassette.
+// The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
 
 import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.4.0';
 import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.4.0';
@@ -14,6 +14,7 @@ import {
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from './core/pots.js?v=0.4.0';
 import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.4.0';
+import { openHousehold, importHousehold } from './core/household.js?v=0.4.0';
 import { nativeBackend, nativeExport } from './core/native-store.js?v=0.4.0';
 import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.4.0';
 import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
@@ -214,14 +215,14 @@ function change(mutate) {
   if (!state.dirty) state.dirtySince = new Date().toISOString();
   state.dirty = true;
   render();
-  if (nativeBridge && (state.syncRecord || !nativeBridge.workingPath)) {
-    void saveNative();
+  if (web || nativeBridge && (state.syncRecord || !nativeBridge.workingPath)) {
+    void saveWorking();
   } else scheduleDraft();
 }
 
 function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false, dirtySince = null }) {
   const previous = state.doc;
-  nativeError = null;
+  workingError = null;
   Object.assign(state, {
     doc, attachments, fileName, handle, problems, dirty, syncRecord: null, potId: doc.pots[0]?.id ?? null, areaFilter: null,
     dirtySince: dirty ? dirtySince ?? new Date().toISOString() : null, draftSavedAt: null, draftError: null,
@@ -256,7 +257,7 @@ function defaultFileName() {
 
 // Optional: while something is unsaved, the cassette is kept in IndexedDB (see core/draft.js). Off unless switched on.
 const draftStore = createDraftStore(idbBackend());
-const draftEnabled = () => settings.get('draft') === 'on';
+const draftEnabled = () => !web && settings.get('draft') === 'on';
 let draftTimer = null;
 let draftQueue = Promise.resolve();
 /** Drafts are written one after the other, so that a removal never overtakes a save. */
@@ -346,6 +347,12 @@ function download(content, name, type) {
 }
 
 async function loadFile(file, handle = null) {
+  if (web) {
+    if (!syncStore) return;
+    try { await importWeb(new Uint8Array(await file.arrayBuffer())); }
+    catch (error) { showMessage('Import nicht möglich', [error.message]); }
+    return;
+  }
   try {
     const { doc, attachments, problems } = await readCassette(new Uint8Array(await file.arrayBuffer()));
     setDocument({ doc, attachments, fileName: file.name, handle, problems });
@@ -356,6 +363,9 @@ async function loadFile(file, handle = null) {
 }
 
 async function openFile() {
+  if (web && (!syncStore || state.dirty || state.syncRecord?.operation)) {
+    return showMessage('Import noch nicht möglich', ['Bitte zuerst anmelden und ausstehende Änderungen abgleichen.']);
+  }
   if (!(await mayDiscard())) return;
   if (window.showOpenFilePicker) {
     let handle;
@@ -384,11 +394,12 @@ $('#file-input').addEventListener('change', (event) => {
 
 async function save(saveAs) {
   if (!state.doc) return;
+  if (web && !saveAs) return saveWorking();
   if (nativeBridge && !saveAs) {
     if (!state.syncRecord && nativeBridge.workingPath) return save(true);
-    return saveNative();
+    return saveWorking();
   }
-  if (state.syncRecord && !saveAs) return saveSyncedCassette();
+
   const source = state.doc;
   let bytes;
   try {
@@ -398,7 +409,7 @@ async function save(saveAs) {
       if (result.done && state.doc === source && !state.syncRecord) {
         state.dirty = false;
         state.dirtySince = null;
-        nativeError = null;
+        workingError = null;
         render();
       }
       return;
@@ -472,6 +483,13 @@ window.addEventListener('drop', async (event) => {
   event.preventDefault();
   dragDepth = 0;
   document.body.classList.remove('dragging');
+  if (web) {
+    if (syncStore && !dialog.open && !state.dirty && !state.syncRecord?.operation) {
+      const file = event.dataTransfer.files[0];
+      if (file && await confirmDialog('Haushalt importieren', 'Diese Datei wird nach der Prüfung im gemeinsamen Haushalt gespeichert.', 'Importieren')) await loadFile(file);
+    }
+    return;
+  }
   const item = [...(event.dataTransfer?.items ?? [])].find((candidate) => candidate.kind === 'file');
   if (!item) return;
   const file = item.getAsFile();
@@ -517,6 +535,18 @@ const lead = (label, value) => {
   return `<div class="lead"><span>${esc(label)}</span><i></i><b${isAmount && value < 0 ? ' class="neg"' : ''}>${isAmount ? formatAmount(value) : esc(value)}</b></div>`;
 };
 function startView() {
+  if (web) {
+    if (opening) return '<div class="start" role="status">Haushalt wird geladen …</div>';
+    if (!syncStore) return `<section class="start">
+      <h1>Finanzwerkstatt</h1><p>Melde dich mit deiner freigeschalteten E-Mail-Adresse an, um den gemeinsamen Haushalt zu öffnen.</p>
+      ${accessError ? `<p role="alert">${esc(accessError)}</p>` : ''}
+      <div class="buttons"><button class="primary" data-action="sync-login">Mit E-Mail anmelden</button>
+      ${cloud.signedIn() ? '<button data-action="web-retry">Erneut verbinden</button><button data-action="sync-logout">Abmelden</button>' : ''}</div></section>`;
+    return `<section class="start"><h1>Gemeinsamen Haushalt einrichten</h1>
+      <p>Ein neues Budget oder eine importierte Datei wird direkt für alle Mitglieder gespeichert.</p>
+      <div class="buttons"><button class="primary" data-action="web-create">Haushalt anlegen</button>
+      <button data-action="open">Kassette importieren …</button></div></section>`;
+  }
   return `<div class="start">
     <h1>Budget</h1>
     <p>Ein Haushaltsbudget mit Einnahmen und Budgetposten, dazu Töpfe mit Journal, Vorausplanung und Wunschliste.</p>
@@ -535,8 +565,9 @@ function startView() {
 
 /** Where the browser cannot write back into the file, say what "Speichern" does, as long as something is unsaved. */
 function saveNotice() {
+  if (web) return workingError ? `<p role="alert">${esc(workingError)} <button data-action="save">Erneut versuchen</button> <button data-action="save-as">Kopie exportieren</button></p>` : '';
   if (nativeBridge) {
-    if (nativeError) return `<p class="notice">${esc(nativeError)} <button data-action="save">Erneut versuchen</button> <button data-action="save-as">Kassette exportieren…</button></p>`;
+    if (workingError) return `<p class="notice">${esc(workingError)} <button data-action="save">Erneut versuchen</button> <button data-action="save-as">Kassette exportieren…</button></p>`;
     if (state.syncRecord) return '';
     return nativeBridge.workingPath
       ? '<p class="notice">Separate Vorschau. Änderungen nur über das Menü als Kassette exportieren. <button data-action="sync-open">Zum Haushalt</button></p>'
@@ -729,7 +760,7 @@ function reportView() {
         ${state.doc.pots.map((pot) => `<button type="button" data-action="csv-journal" data-id="${pot.id}">Journal ${esc(pot.name)} als CSV</button>`).join('')}
       </div>
       <p class="muted"><small>Das PDF entsteht im Druckdialog des Browsers («Als PDF sichern»). Format A4 hoch; Hintergrundgrafiken braucht es nicht.
-        Der Stand steht nur im Bericht, nicht in der Kassette.</small></p>
+        Der Stand steht nur im Bericht, nicht im Haushalt.</small></p>
     </section>
     ${reportHtml(state.doc, state.report)}`;
 }
@@ -767,11 +798,17 @@ function updateChip() {
   if (nativeBridge) {
     if (!state.syncRecord && !state.dirty) text = 'Vorschau';
     if (state.syncRecord && !cloud) text = 'Lokal gesichert';
-    if (state.dirty && nativeSaving && !nativeError) text = 'Wird gesichert …';
-    if (nativeError) text = 'Nicht gesichert';
+    if (state.dirty && workingSaving && !workingError) text = 'Wird gesichert …';
+    if (workingError) text = 'Nicht gesichert';
+  }
+  if (web) {
+    text = state.dirty ? (workingError ? 'Nicht gesichert' : 'Wird gesichert …')
+      : state.syncRecord?.operation ? (conflict ? 'Konflikt · Fassungen prüfen' : 'Im Browser gesichert · Abgleich ausstehend')
+      : 'Synchronisiert';
+    chip.title = state.syncRecord?.operation ? syncStatus : '';
   }
   chip.textContent = text;
-  chip.title = state.draftError ?? '';
+  if (!web) chip.title = state.draftError ?? '';
   chip.className = `chip${state.dirty ? ' dirty' : ''}`;
 }
 
@@ -786,6 +823,10 @@ const dayAndClock = (time) => `${formatDate(today(new Date(time)))} ${clock(time
 
 function render() {
   const has = Boolean(state.doc);
+  if (web) {
+    $('#sync-button').hidden = !syncStore;
+    $('.app-name').textContent = has ? 'Finanzwerkstatt' : '';
+  }
   $('#tabs').hidden = !has;
   $('#save-button').disabled = !has;
   $('#save-as-button').disabled = !has;
@@ -797,7 +838,7 @@ function render() {
   }
   updateChip();
   $('#draft-button').textContent = `Entwurf: ${draftEnabled() ? 'an' : 'aus'}`;
-  document.title = has ? `${state.dirty ? '• ' : ''}${state.doc.title} – Budget` : 'Budget';
+  document.title = web && !has ? 'Finanzwerkstatt' : has ? `${state.dirty ? '• ' : ''}${state.doc.title} – Budget` : 'Budget';
   for (const tab of document.querySelectorAll('#tabs button')) {
     if (tab.dataset.view === state.view) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -949,7 +990,7 @@ const datesField = (entry) => ({
 });
 const attachmentFields = (entry) => [
   ...(entry.attachments ?? []).map((attachment, index) => ({ name: `drop${index}`, label: `Beleg «${attachment.name}» entfernen`, type: 'checkbox', value: false })),
-  { name: 'files', label: 'Beleg anhängen', type: 'files', hint: 'Bild oder PDF. Die Datei wandert in die Kassette.' },
+  { name: 'files', label: 'Beleg anhängen', type: 'files', hint: 'Bild oder PDF. Der Beleg wird mit dem Eintrag gesichert.' },
 ];
 /** The attachments an entry has after the form: the kept ones plus the new files. */
 async function collectAttachments(entry, { files, ...values }) {
@@ -1132,7 +1173,7 @@ function viewAttachment(table, entryId, sha256) {
   const attachment = find(table, entryId)?.attachments?.find((candidate) => candidate.sha256 === sha256);
   const content = state.attachments.get(sha256);
   if (!attachment || !content) {
-    showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht in der Kassette.']);
+    showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht im Haushalt.']);
     return;
   }
   // Only known image types and PDF are shown in the page; everything else is offered as a download.
@@ -1160,11 +1201,60 @@ function viewAttachment(table, entryId, sha256) {
 const nativeBridge = globalThis.budgetNative;
 const syncUrl = $('meta[name="budget-sync-url"]')?.content;
 const cloud = syncUrl
-  ? createCloud({ url: syncUrl, key: $('meta[name="budget-sync-key"]').content, project: $('meta[name="budget-sync-project"]').content })
+  ? createCloud({ storage: nativeBridge ? localStorage : sessionStorage, url: syncUrl, key: $('meta[name="budget-sync-key"]').content, project: $('meta[name="budget-sync-project"]').content })
   : null;
+const web = Boolean(cloud && !nativeBridge);
 const projectKey = $('meta[name="budget-sync-project"]')?.content ?? 'local';
-const syncStore = (syncUrl || nativeBridge) && createSyncStore(nativeBridge
-  ? nativeBackend(nativeBridge) : idbBackend(globalThis.indexedDB, `budget-dateiabgleich:${syncUrl}:${projectKey}`));
+let syncStore = nativeBridge ? createSyncStore(nativeBackend(nativeBridge)) : null;
+let opening = false;
+let accessError = '';
+let conflict = false;
+
+const webDatabase = user => idbBackend(indexedDB, `budget-household:${syncUrl}:${projectKey}:${user}`);
+
+async function enterWeb() {
+  if (opening || syncStore) return;
+  opening = true;
+  render();
+  try {
+    const workspace = await syncLock(() => openHousehold(cloud, webDatabase));
+    syncStore = workspace.store;
+    if (workspace.record) showSyncedCassette(workspace.record, workspace.opened);
+    void retrySync();
+  } catch (error) {
+    accessError = 'Haushalt nicht verfügbar. Prüfe die Verbindung und deine Freigabe. ' + error.message;
+  } finally {
+    opening = false;
+    render();
+  }
+}
+
+async function importWeb(bytes) {
+  if (!syncStore || state.dirty || state.syncRecord?.operation) throw new Error('Bitte zuerst abgleichen.');
+  const original = state.doc;
+  if (original && !await confirmDialog('Haushalt ersetzen?', 'Die geprüften Daten ersetzen den gemeinsamen Stand. Die bisherige Revision bleibt erhalten.', 'Ersetzen', { danger: true })) return;
+  await syncLock(async () => {
+    if (original !== state.doc) throw new Error('Der Haushalt hat sich verändert.');
+    document.body.inert = true;
+    try {
+      const result = await importHousehold(bytes, state.syncRecord, syncStore, cloud);
+      showSyncedCassette(result.record, result.opened);
+    } finally { document.body.inert = false; }
+  });
+  await retrySync();
+}
+
+function webMenu() {
+  openDialog(`<h2>Gemeinsamer Haushalt</h2>
+    <p>${esc(syncStatus || 'Bestätigte Änderungen werden automatisch gespeichert.')}</p>
+    <div class="buttons-row">
+      ${state.doc ? '<button data-action="save-as">Kopie exportieren</button><button data-action="web-import">Kassette importieren …</button>' : ''}
+      <button data-action="web-sync">Jetzt abgleichen</button>
+      ${state.syncRecord?.operation ? '<button data-action="sync-versions">Fassungen vergleichen</button>' : ''}
+    </div>
+    <p>Lokale Daten bleiben in diesem Browserprofil. Verwende am Arbeitsplatz ein persönliches Profil.</p>
+    <div class="dialog-buttons"><button data-action="sync-logout">Abmelden</button><button data-action="close-dialog">Schliessen</button></div>`);
+}
 let syncBackups = [];
 let syncStatus = '';
 
@@ -1181,25 +1271,26 @@ function sameRevision(left, right) {
 function showSyncedCassette(record, opened) {
   setDocument(opened);
   state.syncRecord = record;
-  if (nativeBridge) render(); else updateChip();
+  render();
 }
 
 // Keep the confirmed edit immutable while the bridge writes the preceding generation.
-let nativeSaving = 0;
-let nativeError = null;
-async function saveNative() {
+let workingSaving = 0;
+let workingError = null;
+async function saveWorking() {
   if (!state.doc || (state.syncRecord && !state.dirty)) return;
   const source = state.doc;
   const snapshot = canonical(source);
   const attachments = new Map(state.attachments);
-  nativeSaving++;
-  nativeError = null;
+  workingSaving++;
+  workingError = null;
   updateChip();
   try {
     await syncLock(async () => {
       if (state.doc !== source || (state.syncRecord && !state.dirty)) return;
       const working = await syncStore.read();
       if (state.syncRecord ? !sameRevision(working, state.syncRecord) : working) {
+        if (web) throw new Error('Der Haushalt wurde in einem anderen Tab geändert. Exportiere deine Kopie vor dem Neuladen.');
         throw new Error('Der Arbeitsordner enthält eine andere Fassung. Sichere deine Änderungen über «Kassette exportieren».');
       }
       if (state.problems.length) throw new Error('Bitte zuerst die gemeldeten Kassettenfehler prüfen.');
@@ -1218,45 +1309,17 @@ async function saveNative() {
     if (!state.dirty) void retrySync();
   } catch (error) {
     if (state.doc !== source) return;
-    nativeError = error.message;
+    workingError = error.message;
     render();
-    if (!dialog.open) showMessage('Nicht lokal gesichert', [nativeError]);
+    if (!dialog.open) showMessage('Nicht lokal gesichert', [workingError]);
   } finally {
-    nativeSaving--;
+    workingSaving--;
     updateChip();
   }
 }
 
-async function saveSyncedCassette() {
-  const source = state.doc;
-  const attachments = new Map(state.attachments);
-  try {
-    await syncLock(async () => {
-      if (source !== state.doc || !state.syncRecord) return;
-      const working = await syncStore.read();
-      if (!sameRevision(working, state.syncRecord)) {
-        throw new Error('Die lokale Kassette wurde in einem anderen Fenster aktualisiert. Exportiere deine Fassung über «Speichern unter».');
-      }
-      const bytes = await writeCassette(source, attachments);
-      const record = pendingCassette(bytes, working.revision);
-      await syncStore.save(record);
-      if (state.syncRecord && state.doc?.id === source.id) {
-        state.syncRecord = record;
-        if (state.doc === source) {
-          state.dirty = false;
-          state.dirtySince = null;
-          removeDraft(source.id);
-        }
-        render();
-      }
-    });
-    await retrySync();
-  } catch (error) {
-    showMessage('Nicht lokal gespeichert', [error.message]);
-  }
-}
-
 async function syncDialog(message = syncStatus) {
+  if (web) return webMenu();
   const working = await syncStore.read();
   syncBackups = await syncStore.backups();
   const signedIn = cloud?.signedIn();
@@ -1311,6 +1374,10 @@ function syncLogin() {
         code.focus();
       } else {
         await syncLock(() => cloud.verifyCode(email, code.value.trim()));
+        if (web) {
+          closeDialog();
+          return enterWeb();
+        }
         if (form.isConnected) await syncDialog('Angemeldet. Du kannst jetzt abgleichen.');
         await retrySync();
       }
@@ -1370,15 +1437,18 @@ async function syncNow() {
 }
 
 async function retrySync() {
-  if (!cloud?.signedIn() || !navigator.onLine) return;
+  if (!syncStore || !cloud?.signedIn() || !navigator.onLine) return;
   try {
     await syncLock(async () => {
       const working = await syncStore.read();
       if (!working?.operation) return;
       const outcome = await exchangeCassette(working, cloud, { pull: false });
       if (outcome.status === 'conflict') {
+        conflict = true;
+        updateChip();
         syncStatus = 'Versionskonflikt. Beide Fassungen sind erhalten.';
       } else {
+        conflict = false;
         await syncStore.save(outcome.record);
         if (sameRevision(working, state.syncRecord)) {
           state.syncRecord = outcome.record;
@@ -1388,14 +1458,21 @@ async function retrySync() {
       }
     });
   } catch (error) {
-    syncStatus = `Kassette lokal gesichert. ${error.message}`;
+    syncStatus = `Änderungen lokal gesichert. ${error.message}`;
   }
   $('#sync-button').title = syncStatus;
 }
 
 async function backgroundSync() {
   await retrySync();
-  if (!cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open || !state.syncRecord) return;
+  if (!syncStore || !cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open) return;
+  if (!state.syncRecord) {
+    if (web && !state.doc) await syncLock(async () => {
+      const workspace = await openHousehold(cloud, webDatabase);
+      if (workspace.record && !state.doc && !dialog.open) showSyncedCassette(workspace.record, workspace.opened);
+    }).catch(error => { syncStatus = error.message; });
+    return;
+  }
   const original = state.doc;
   try {
     await syncLock(async () => {
@@ -1416,7 +1493,7 @@ async function syncVersions() {
   if (!working?.operation) return syncDialog();
   const remote = await syncLock(() => remoteCassette(cloud));
   if (remote.revision === working.revision) return syncDialog('Kein Versionskonflikt. Wähle «Jetzt abgleichen».');
-  openDialog(`<h2>Zwei Fassungen der Kassette</h2>
+  openDialog(`<h2>Zwei Fassungen des Haushalts</h2>
     <p>Lokale Fassung auf Basis von Revision ${working.revision}. In der Cloud liegt Revision ${remote.revision}.</p>
     <p>Vor dem Wechsel sichern wir die lokale Fassung zusätzlich in diesem Browser. Bei einem Upload bleibt die bisherige Cloud-Fassung im Cloud-Verlauf.</p>
     <div class="dialog-buttons">
@@ -1451,6 +1528,7 @@ async function resolveSync(choice, { revision, operation }) {
       : pendingCassette(working.bytes, remote.revision);
     await syncStore.save(record);
     if (state.doc === original) showSyncedCassette(record, choice === 'cloud' ? remote.opened : await checkedCassette(record.bytes));
+    conflict = false;
     syncStatus = choice === 'cloud' ? 'Cloud-Fassung übernommen.' : 'Lokale Fassung für den Abgleich vorgemerkt.';
   });
   if (choice === 'local') await retrySync();
@@ -1460,19 +1538,29 @@ async function resolveSync(choice, { revision, operation }) {
 // ---------------------------------------------------------------- actions
 
 const actions = {
+  'web-retry': enterWeb,
+  'web-sync': async () => { closeDialog(); await backgroundSync(); },
+  'web-import': () => { closeDialog(); return openFile(); },
+  'web-create': async () => importWeb(await writeCassette(emptyDoc('Haushalt'))),
   sync: () => syncDialog(),
   'sync-login': syncLogin,
   'sync-logout': async () => {
+    if (web && (state.dirty || workingSaving)) return showMessage('Bitte zuerst sichern', ['Die Änderung ist noch nicht gesichert.']);
     await syncLock(async () => {
       try { await cloud.signOut(); } catch { /* The local session has already been removed. */ }
     });
+    if (web) {
+      document.body.replaceChildren();
+      location.reload();
+      return;
+    }
     await syncDialog('Abgemeldet. Die lokale Kassette bleibt auf diesem Gerät.');
   },
   'sync-open': openLocalSync,
   'sync-start': () => {
     if (!nativeBridge) return startSync();
     closeDialog();
-    return saveNative();
+    return saveWorking();
   },
   'sync-now': syncNow,
   'sync-versions': syncVersions,
@@ -1669,7 +1757,18 @@ applyTheme(['light', 'dark'].includes(settings.get('theme')) ? settings.get('the
 if (['budget', 'pots', 'report'].includes(settings.get('view'))) state.view = settings.get('view');
 $('#version').textContent = `Version ${VERSION}.`;
 $('#app-version').textContent = VERSION_LABEL;
-if (syncStore) {
+if (web) {
+  document.body.classList.add('web');
+  for (const button of document.querySelectorAll('.bar-actions button:not(#sync-button)')) button.hidden = true;
+  $('#sync-button').textContent = 'Haushalt und Konto';
+  $('#save-state').setAttribute('role', 'status');
+  $('#sync-footer').textContent = 'Finanzwerkstatt · Privater Haushalt';
+}
+if (syncUrl) {
+  $('header.bar').hidden = false;
+  $('footer.foot').hidden = false;
+}
+if (syncStore || web) {
   $('#sync-button').hidden = false;
   $('#sync-footer').hidden = false;
   $('#local-footer').hidden = true;
@@ -1690,7 +1789,12 @@ if (syncStore) {
 }
 
 // "#beispiel" opens the invented example right away, "#beispiel-bericht" its report (for showing and for print tests).
-if (location.hash.startsWith('#beispiel')) {
+if (web) {
+  // A hidden tab must never restore the financial view from the back-forward cache after logout.
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  if (cloud.signedIn()) void enterWeb();
+  else render();
+} else if (location.hash.startsWith('#beispiel')) {
   if (location.hash === '#beispiel-bericht') state.view = 'report';
   else if (location.hash === '#beispiel-toepfe') state.view = 'pots';
   buildExample(sha256Hex).then((example) => {
@@ -1713,7 +1817,7 @@ if (location.hash.startsWith('#beispiel')) {
 }
 
 // Native close protection uses the same unsaved flag as the browser warning.
-globalThis.budgetCanClose = () => !state.dirty && !nativeSaving;
+globalThis.budgetCanClose = () => !state.dirty && !workingSaving;
 
 if ($('meta[name="budget-offline-shell"]') && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.error('Offline-Oberfläche nicht eingerichtet:', error));

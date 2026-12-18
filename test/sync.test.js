@@ -161,3 +161,37 @@ test('Dateiverzeichnis: Integrität, unsichere Pfade, doppelte Einträge, geänd
   // Direct trusted-API misuse is rejected too, not only by the domain service.
   await assert.rejects(env.sql.query('select public.budget_file_api($1,$2,$3,$4)', [alice,project,'commit',JSON.stringify({expected:1,operation:record.operation,directory})]), /Operation reused/);
 });
+
+test('Web-Haushalt öffnet nur nach Rechteprüfung und synchronisiert den Import mit dem Mac', async t => {
+  const { openHousehold, importHousehold } = await import('../js/core/household.js');
+  const env = await environment(); t.after(() => env.sql.close());
+  const cloud = { ...env.client(alice), userId: async () => alice };
+  const db = memoryBackend();
+  const database = user => { assert.equal(user, alice); return db; };
+  const start = await openHousehold(cloud, database);
+  assert.equal(start.record, null);
+  const example = await buildExample(sha256Hex);
+  const bytes = await writeCassette(example.doc, example.attachments);
+  const upload = await importHousehold(bytes, null, start.store, cloud);
+  const saved = await db.get('working');
+  assert.equal(saved.bytes, undefined);
+  assert.ok(saved.blobs instanceof Map);
+  const reopened = await openHousehold(cloud, database);
+  assert.equal(reopened.record.operation, upload.record.operation);
+  await assert.rejects(importHousehold(bytes, reopened.record, start.store, cloud), /zuerst abgleichen/);
+  const sent = await exchangeCassette(reopened.record, cloud);
+  await start.store.save(sent.record);
+  const mac = await exchangeCassette(null, env.client(bob));
+  assert.deepEqual(mac.opened.doc, example.doc);
+  const previous = await openHousehold(cloud, database);
+  assert.equal(previous.record.revision, 1);
+  const other = await buildExample(sha256Hex);
+  other.doc.id = '01J00000000000000000000000';
+  await assert.rejects(importHousehold(await writeCassette(other.doc, other.attachments), previous.record, start.store, cloud), /anderen Haushalt/);
+  const changed = await writeCassette({ ...example.doc, title: 'Vom Mac' }, example.attachments);
+  await exchangeCassette(pendingCassette(changed, 1), env.client(bob));
+  await assert.rejects(importHousehold(bytes, previous.record, start.store, cloud), /zuerst abgleichen/);
+  assert.equal((await openHousehold(cloud, database)).opened.doc.title, 'Vom Mac');
+  await assert.rejects(openHousehold({ ...env.client(outsider), userId: async () => outsider }, () => assert.fail('Kein Speicherzugriff')), /Member required/);
+  await assert.rejects(openHousehold({ userId: async () => null }, database), /anmelden/);
+});

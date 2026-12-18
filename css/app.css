@@ -240,43 +240,57 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
 
 /* Mac workspace. Keep tabular figures and the printed report on the ledger face. */
 @media screen {
-  .mac {
+  :is(.mac,.web) {
     --ui: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     --control: color-mix(in srgb, var(--ink) 9%, var(--sheet));
     --edge: color-mix(in srgb, var(--ink) 16%, var(--sheet));
     font: 14px/1.48 var(--ui);
   }
-  .mac :is(table, .leads) { font: 14px/1.5 var(--f-type); }
-  .mac :is(h1,h2,h3):not(.report *) {
+  :is(.mac,.web) :is(table, .leads) { font: 14px/1.5 var(--f-type); }
+  :is(.mac,.web) :is(h1,h2,h3):not(.report *) {
     font: 600 16px/1.35 var(--ui); text-transform: none; letter-spacing: normal;
   }
-  .mac :is(button, input, select, textarea) { font-family: var(--ui); border-radius: 7px; }
-  .mac button:not(.link,.doc-title) {
+  :is(.mac,.web) :is(button, input, select, textarea) { font-family: var(--ui); border-radius: 7px; }
+  :is(.mac,.web) button:not(.link,.doc-title) {
     background: var(--control); color: var(--ink); border: 1px solid var(--edge);
     font-size: 13px; font-weight: 500; min-height: 28px; padding: 4px 12px;
     text-transform: none; letter-spacing: normal;
   }
-  .mac button:hover:not(:disabled,.link,.doc-title) { background: var(--edge); }
-  .mac button.primary:not(:disabled), .mac button.primary:hover:not(:disabled) {
+  :is(.mac,.web) button:hover:not(:disabled,.link,.doc-title) { background: var(--edge); }
+  :is(.mac,.web) button.primary:not(:disabled), :is(.mac,.web) button.primary:hover:not(:disabled) {
     background: #0667cd; border-color: transparent; color: white;
   }
-  .mac button.danger:not(:disabled) { color: var(--red); }
-  .mac button:disabled { opacity: .55; }
-  .mac button:active:not(:disabled) { filter: brightness(.89); }
-  .mac .bar-actions, .mac .app-name, .mac .app-version { display: none; }
-  .mac .bar { position: static; border: none; padding: 12px var(--gutter) 6px; }
-  .mac .bar-title { flex: 1; justify-content: space-between; align-items: center; }
-  .mac .doc-title { font-size: 19px; font-weight: 600; text-decoration: none; }
-  .mac .doc-title:hover { color: var(--ink); background: var(--control); }
-  .mac .chip { font-size: 12px; letter-spacing: normal; text-transform: none; }
-  .mac .tabs { gap: 3px; padding: 4px var(--gutter) 12px; border-color: var(--edge); }
-  .mac .tabs button:not([aria-current]):not(:hover) { background: none; border-color: transparent; }
-  .mac .tabs button[aria-current], .mac .pot-list button.pot[aria-pressed="true"] {
+  :is(.mac,.web) button.danger:not(:disabled) { color: var(--red); }
+  :is(.mac,.web) button:disabled { opacity: .55; }
+  :is(.mac,.web) button:active:not(:disabled) { filter: brightness(.89); }
+  .mac .bar-actions, .mac .app-name, :is(.mac,.web) .app-version { display: none; }
+  :is(.mac,.web) .bar { position: static; border: none; padding: 12px var(--gutter) 6px; }
+  :is(.mac,.web) .bar-title { flex: 1; justify-content: space-between; align-items: center; }
+  :is(.mac,.web) .doc-title { font-size: 19px; font-weight: 600; text-decoration: none; }
+  :is(.mac,.web) .doc-title:hover { color: var(--ink); background: var(--control); }
+  :is(.mac,.web) .chip { font-size: 12px; letter-spacing: normal; text-transform: none; }
+  :is(.mac,.web) .tabs { gap: 3px; padding: 4px var(--gutter) 12px; border-color: var(--edge); }
+  :is(.mac,.web) .tabs button:not([aria-current]):not(:hover) { background: none; border-color: transparent; }
+  :is(.mac,.web) .tabs button[aria-current], :is(.mac,.web) .pot-list button.pot[aria-pressed="true"] {
     background: color-mix(in srgb, #3886ed 22%, var(--sheet)); font-weight: 600;
     border: 1px solid color-mix(in srgb, #3886ed 38%, var(--sheet));
   }
-  .mac section.block, .mac dialog { border-radius: 12px; border: 1px solid var(--edge); }
-  .mac .block-head { align-items: center; border-color: var(--edge); }
-  .mac .field :is(input,select,textarea) { font-size: 14px; min-height: 32px; border-color: var(--line); }
-  .mac dialog p { overflow-wrap: anywhere; }
+  :is(.mac,.web) section.block, :is(.mac,.web) dialog { border-radius: 12px; border: 1px solid var(--edge); }
+  :is(.mac,.web) .block-head { align-items: center; border-color: var(--edge); }
+  :is(.mac,.web) .field :is(input,select,textarea) { font-size: 14px; min-height: 32px; border-color: var(--line); }
+  :is(.mac,.web) dialog p { overflow-wrap: anywhere; }
 }
+
+@media screen {
+  .web .bar-title { justify-content: flex-start; }
+  .web .app-name { text-transform: none; text-decoration: none; letter-spacing: normal; }
+  .web .start { border-radius: 16px; padding: clamp(24px,5vw,48px); max-width: 29rem; }
+  .web .start h1 { font-size: 25px; text-decoration: none; margin-bottom: 12px; }
+  .web .start p { font-size: 15px; }
+  .web .start button { min-height: 40px; padding: 8px 16px; font-size: 15px; }
+  .web .bar:has(#sync-button[hidden]) { display: none; }
+  .web .foot { text-align: center; margin-top: 24px; }
+  .web .chip { white-space: normal; }
+  .web .doc-title { max-width: 100%; }
+}
+[hidden] { display: none !important; }

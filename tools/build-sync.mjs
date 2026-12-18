@@ -23,6 +23,10 @@ if (endpoint) {
     const claims = JSON.parse(Buffer.from(key.split('.')[1] ?? '', 'base64url').toString());
     if (claims.role !== 'anon') throw new Error('Verwende den Publishable Key oder anon-Key.');
   }
+  // Keep the original controls out of the first paint, also when JavaScript fails.
+  html = html.replace('<header class="bar no-print">', '<header hidden class="bar no-print">')
+    .replace('<footer class="foot no-print">', '<footer hidden class="foot no-print">')
+    .replace('<title>Budget</title>', '<title>Finanzwerkstatt</title>');
   html = html.replace("base-uri 'none';", `base-uri 'none'; connect-src ${url.origin};`)
     .replace('<meta name="color-scheme"', `<meta name="budget-sync-url" content="${url.origin}">
   <meta name="budget-sync-key" content="${key}">

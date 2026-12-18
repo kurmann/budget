@@ -38,9 +38,15 @@ Es ist ein nativer Mac-Rahmen mit gemeinsamer Web-Oberfläche, noch keine vollst
   Ein Prozessabbruch vor diesem Schritt lässt den bisherigen Stand gültig. Alte Generationen
   bleiben erhalten, keine automatische Löschung. Wiederherstellung liest die Dateien des BagIt-Ordners.
   Eine lokale Dateisperre und Generationserwartung verhindern stilles Überschreiben durch einen zweiten Schreiber.
-- **Browser:** IndexedDB mit vollständigen Kassettenbytes und ausstehender Vorgangskennung.
-  Das ist kein Finder-Arbeitsordner. Abmelden entfernt den Browserbestand nicht.
-  Website-Daten löschen entfernt die lokale Browserkopie. Vollständiger Export bleibt möglich.
+- **Web:** Beim Einstieg prüft die App erst Supabase Auth und die Projektfreigabe.
+  Danach öffnet sie den gemeinsamen Haushalt. Die Sitzung liegt im sessionStorage des Tabs.
+  IndexedDB speichert ein geprüftes Verzeichnis, einzelne Inhalte nach SHA-256 und die
+  ausstehende Vorgangskennung je Konto und Projekt. ZIP entsteht vorübergehend für den
+  vorhandenen Fachprüfer und den Austausch. Die Daten bleiben unverschlüsselt im Browserprofil.
+  Abmelden schliesst die Ansicht und entfernt die Sitzung in diesem Tab. Alte Pilotdaten werden
+  weder automatisch übernommen noch gelöscht. Website-Daten löschen verwirft auch ungesendete Änderungen.
+  Bei einem Netzunterbruch bleibt die laufende Ansicht bearbeitbar. Nach Neustart benötigt der
+  Web-Einstieg wieder eine Verbindung. Für unabhängigen Offline-Start dient der Mac.
 - **Cloud:** private, projektweise getrennte Dateien in Supabase Storage und vollständige
   Dateiverzeichnisse in PostgreSQL. Die Cloud enthält keine öffentliche Finanzseite.
   Cloudflare liefert öffentlichen Programmcode; Finanzdaten werden erst nach Authentifizierung und Mitgliedschaft gelesen.
@@ -49,7 +55,11 @@ Die Mac-App sichert jede bestätigte Änderung am Haushalt automatisch im Arbeit
 Offene Formulare sind noch keine bestätigten Änderungen. Im leeren Ordner startet die erste
 Änderung den Haushalt. Bei vorhandenem Haushalt bleiben andere Kassetten in einer separaten
 Vorschau. Über das native Menü sind Export, Abgleich und Darstellung erreichbar.
-Der Browser behält das explizite Speichern und die optionale Entwurfssicherung. Die Anzeige meldet Ungespeichertes, lokale Sicherung und ausstehenden
+Auch die Web-App sichert bestätigte Änderungen automatisch und startet den Abgleich.
+Im leeren Projekt kann man einen Haushalt anlegen oder eine geprüfte lokale Budgetdatei
+direkt importieren. Bei bestehendem Haushalt braucht es dieselbe Dokumentkennung, einen
+aktuellen Stand ohne ausstehende Änderungen und eine ausdrückliche Ersetzungsbestätigung.
+Der vollständige Export ist unter «Haushalt und Konto» verfügbar. Die Anzeige meldet Ungespeichertes, lokale Sicherung und ausstehenden
 Abgleich getrennt. Neustart erhält erfolgreich gespeicherte Änderungen; ungespeicherte Eingaben
 werden nicht als gesichert behauptet. Im Browser hält ein Service Worker nur die statische Oberfläche
 für einen späteren Offline-Start, niemals Supabase-Antworten oder Anmeldedaten.

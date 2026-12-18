@@ -93,6 +93,14 @@ export function createCloud({ url, key, project, storage = localStorage, fetcher
   }
   return {
     signedIn: () => Boolean(getSession()),
+    async userId() {
+      const token = await sessionToken();
+      const response = await fetcher(url + '/auth/v1/user', {
+        headers: { apikey: key, Authorization: `Bearer ${token}` }, cache: 'no-store', signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error('Bitte erneut anmelden.');
+      return (await response.json()).id;
+    },
     requestCode: (email) => post('/auth/v1/otp', { email, create_user: false }),
     async verifyCode(email, token) { saveSession(await post('/auth/v1/verify', { type: 'email', email, token })); },
     async signOut() {
