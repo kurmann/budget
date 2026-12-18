@@ -1,7 +1,7 @@
-import { credentialFor, optionsFor } from './passkeys.js?v=0.5.0';
-import { readCassette } from './cassette.js?v=0.5.0';
+import { credentialFor, optionsFor } from './passkeys.js?v=0.6.0';
+import { readCassette } from './cassette.js?v=0.6.0';
 
-import { materialize, uploadRevision } from './file-revision.js?v=0.5.0';
+import { cassetteFiles, materialize, uploadRevision } from './file-revision.js?v=0.6.0';
 
 export async function checkedCassette(bytes) {
   const opened = await readCassette(bytes);
@@ -32,7 +32,8 @@ export async function exchangeCassette(record, cloud, { pull = true } = {}) {
   if (!pull) return { status: 'unchanged' };
   const remote = await cloud.read();
   if (!remote.directory || remote.revision === record?.revision) return { status: 'unchanged' };
-  const { bytes, opened } = await materialize(remote.directory, cloud.get);
+  const local = record?.bytes ? (await cassetteFiles(record.bytes)).blobs : new Map();
+  const { bytes, opened } = await materialize(remote.directory, hash => local.get(hash) ?? cloud.get(hash));
   return { status: 'received', record: { bytes, revision: remote.revision, operation: null }, opened };
 }
 

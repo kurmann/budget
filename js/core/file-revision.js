@@ -1,6 +1,6 @@
 // Budget's transport contract. A revision describes the COMPLETE BagIt directory.
-import { BASE_DIR, readCassette, sha256Hex } from './cassette.js?v=0.5.0';
-import { readZip, writeZip } from './zip.js?v=0.5.0';
+import { BASE_DIR, readOverview, readCassette, sha256Hex } from './cassette.js?v=0.6.0';
+import { readZip, writeZip } from './zip.js?v=0.6.0';
 
 export const DIRECTORY_FORM = 'budget-files/1';
 export const HASH = /^[a-f0-9]{64}$/;
@@ -70,4 +70,22 @@ export async function uploadRevision(record, cloud) {
   }
   const result = await cloud.commit({ directory, expected: record.revision, operation: record.operation });
   return { ...result, uploaded };
+}
+
+export async function verifiedBlob(hash, get, size) {
+  const bytes = await get(hash);
+  if (!(bytes instanceof Uint8Array) || (size !== undefined && bytes.length !== size)
+      || await sha256Hex(bytes) !== hash) throw new Error('Datei fehlt oder hat eine falsche Prüfsumme.');
+  return bytes;
+}
+
+export async function overview(directory, get) {
+  const files = new Map(), deferred = new Map();
+  for (const file of checkDirectory(directory).files) {
+    if (file.path.startsWith('data/attachments/')) {
+      if (!file.path.startsWith('data/attachments/' + file.sha256 + '.')) throw new Error('Ungültiger Belegpfad.');
+      deferred.set(file.path, file);
+    } else files.set(file.path, await verifiedBlob(file.sha256, get, file.size));
+  }
+  return readOverview(files, deferred);
 }

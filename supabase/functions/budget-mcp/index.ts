@@ -1,7 +1,16 @@
-// Not enabled by default. Requires resource-bound OAuth and finance-grants.sql.
-import { mcp } from '../../../server/mcp.js';
-import { identity, db, storage, grants } from '../_shared/backend.ts';
+import { chat } from '../../../server/chat.js';
+import { base, identity, db, storage, chatSession } from '../_shared/backend.ts';
 
 const project = Deno.env.get('BUDGET_MCP_PROJECT');
-const resource = Deno.env.get('BUDGET_MCP_RESOURCE');
-Deno.serve((request: Request) => mcp(request, {identity, grants, db, storage, project, resource}));
+const resource = base+'/functions/v1/budget-mcp';
+const origin = 'https://finanzen.kurmann.swiss';
+Deno.serve(async (req: Request) => {
+  const res = req.method==='OPTIONS' ? new Response(null,{status:204})
+    : await chat(req,{project,resource,identity,db,storage,session:chatSession});
+  if (req.headers.get('origin')===origin) {
+    res.headers.set('Access-Control-Allow-Origin',origin);
+    res.headers.set('Access-Control-Allow-Headers','authorization,content-type,apikey');
+    res.headers.set('Access-Control-Allow-Methods','POST,GET,OPTIONS');
+  }
+  return res;
+});

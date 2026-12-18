@@ -39,3 +39,10 @@ export async function grants(actor: string, project: string, client: string) {
   }));
   return await response.json() as string[];
 }
+
+export async function chatSession(op: string,args: Record<string, unknown>) {
+  const response = await checked(await fetch(base+'/rest/v1/rpc/budget_chat', {
+    method:'POST',headers:{...admin,'Content-Type':'application/json'},body:JSON.stringify({op,args}),
+  }));
+  return response.json();
+}

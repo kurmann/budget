@@ -149,6 +149,14 @@ test('Web-Haushalt öffnet nur nach Rechteprüfung und synchronisiert den Import
   await start.store.save(sent.record);
   const mac = await exchangeCassette(null, env.client(bob));
   assert.deepEqual(mac.opened.doc, example.doc);
+  const seen = [];
+  const reader = { ...cloud, get: hash => { seen.push(hash); return cloud.get(hash); } };
+  const lazy = await openHousehold(reader, () => memoryBackend(), true);
+  assert.deepEqual(lazy.opened.doc, example.doc);
+  assert.equal(lazy.opened.attachments.size, 0);
+  assert.ok(example.attachments.size > 0);
+  for (const hash of example.attachments.keys()) assert.ok(!seen.includes(hash));
+  assert.equal((await lazy.store.read()).documentId, example.doc.id);
   const previous = await openHousehold(cloud, database);
   assert.equal(previous.record.revision, 1);
   const other = await buildExample(sha256Hex);
@@ -156,6 +164,13 @@ test('Web-Haushalt öffnet nur nach Rechteprüfung und synchronisiert den Import
   await assert.rejects(importHousehold(await writeCassette(other.doc, other.attachments), previous.record, start.store, cloud), /anderen Haushalt/);
   const changed = await writeCassette({ ...example.doc, title: 'Vom Mac' }, example.attachments);
   await exchangeCassette(pendingCassette(changed, 1), env.client(bob));
+  seen.length = 0;
+  const refreshed = await exchangeCassette(mac.record, reader);
+  assert.equal(refreshed.opened.doc.title, 'Vom Mac');
+  for (const hash of example.attachments.keys()) {
+    assert.ok(!seen.includes(hash));
+    assert.deepEqual(refreshed.opened.attachments.get(hash), example.attachments.get(hash));
+  }
   await assert.rejects(importHousehold(bytes, previous.record, start.store, cloud), /zuerst abgleichen/);
   assert.equal((await openHousehold(cloud, database)).opened.doc.title, 'Vom Mac');
   await assert.rejects(openHousehold({ ...env.client(outsider), userId: async () => outsider }, () => assert.fail('Kein Speicherzugriff')), /Member required/);

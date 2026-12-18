@@ -13,10 +13,10 @@
 //
 // Nothing in the cassette depends on the time of saving: the same data gives the same bytes.
 
-import { FORM, OPTIONAL_TABLES, SCHEMA, TABLES } from './schema.js?v=0.5.0';
-import { canonical, referencedAttachments, validateDoc } from './model.js?v=0.5.0';
-import { VERSION } from './version.js?v=0.5.0';
-import { readZip, writeZip } from './zip.js?v=0.5.0';
+import { FORM, OPTIONAL_TABLES, SCHEMA, TABLES } from './schema.js?v=0.6.0';
+import { canonical, referencedAttachments, validateDoc } from './model.js?v=0.6.0';
+import { VERSION } from './version.js?v=0.6.0';
+import { readZip, writeZip } from './zip.js?v=0.6.0';
 
 export const EXTENSION = '.budget';
 // Written until 0.1.2; still opened.
@@ -227,6 +227,18 @@ export async function readCassette(bytes) {
     files.set(name, entry.data);
     if (!entry.crcOk) problems.push(`${name}: Die ZIP-Prüfsumme stimmt nicht; die Datei ist beschädigt.`);
   }
+  return parseFiles(files, problems);
+}
+
+// Only for a committed revision. Deferred receipts carry verified directory
+// metadata, never placeholder bytes that could be exported or persisted.
+export async function readOverview(files, deferred) {
+  const opened = await parseFiles(files, [], deferred);
+  if (opened.problems.length) throw new Error(opened.problems.join('; '));
+  return opened;
+}
+
+async function parseFiles(files, problems, deferred = new Map()) {
   const textOf = (name) => {
     try {
       return decoder.decode(files.get(name));
@@ -254,12 +266,14 @@ export async function readCassette(bytes) {
     }
     const manifest = parseManifest(textOf(manifestName));
     for (const [name, expected] of manifest) {
-      if (!files.has(name)) problems.push(`${name}: steht in ${manifestName}, fehlt aber.`);
+      if (deferred.has(name)) {
+        if (deferred.get(name).sha256 !== expected) problems.push(name + ': Beleg-Prüfsumme stimmt nicht.');
+      } else if (!files.has(name)) problems.push(`${name}: steht in ${manifestName}, fehlt aber.`);
       else if ((await sha256Hex(files.get(name))) !== expected) {
         problems.push(`${name}: Die Prüfsumme weicht von ${manifestName} ab; die Datei wurde verändert.`);
       }
     }
-    for (const name of files.keys()) {
+    for (const name of [...files.keys(), ...deferred.keys()]) {
       if (isCovered(name) && !manifest.has(name)) problems.push(`${name}: steht nicht in ${manifestName}.`);
     }
   };
@@ -271,9 +285,10 @@ export async function readCassette(bytes) {
   if (files.has('bag-info.txt')) {
     const oxum = /^Payload-Oxum:\s*(\d+)\.(\d+)\s*$/m.exec(textOf('bag-info.txt'));
     const payload = [...files].filter(([name]) => name.startsWith('data/'));
-    const octets = payload.reduce((sum, [, content]) => sum + content.length, 0);
+    const octets = payload.reduce((sum, [, content]) => sum + content.length, 0)
+      + [...deferred.values()].reduce((sum, file) => sum + file.size, 0);
     if (!oxum) problems.push('bag-info.txt: Payload-Oxum fehlt.');
-    else if (Number(oxum[1]) !== octets || Number(oxum[2]) !== payload.length) {
+    else if (Number(oxum[1]) !== octets || Number(oxum[2]) !== payload.length + deferred.size) {
       problems.push(
         `bag-info.txt: Payload-Oxum nennt ${oxum[1]} Bytes in ${oxum[2]} Dateien, vorhanden sind ${octets} Bytes in ${payload.length} Dateien.`,
       );
@@ -303,6 +318,7 @@ export async function readCassette(bytes) {
   const attachments = new Map();
   for (const [sha256, ext] of referencedAttachments(doc)) {
     const content = files.get(`data/attachments/${sha256}.${ext}`);
+    if (deferred.has(`data/attachments/${sha256}.${ext}`)) continue;
     if (!content) problems.push(`data/attachments/${sha256}.${ext}: Der Anhang fehlt, eine Buchung verweist darauf.`);
     else attachments.set(sha256, content);
   }

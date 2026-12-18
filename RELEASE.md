@@ -1,19 +1,33 @@
-# Finanzwerkstatt 0.5.0 · 18. Dezember 2026
+# Finanzwerkstatt 0.6.0 · 18. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
 ## Wechsel vom Testbau
 
 1. Den letzten Abgleich prüfen und vor dem Wechsel eine vollständige Kassette exportieren. Den Testbau schliessen.
-2. Die signierte Mac-Ausgabe (Build 2, Apple Silicon, macOS 15 oder neuer) aus dem Kurmann-Apphouse installieren. Sie verwendet eine eigene Bundle-ID. Beim ersten Start den bisherigen **Arbeitsordner** wählen und den angezeigten Haushalt prüfen. Keine automatische Verschiebung der Daten.
+2. Die signierte Mac-Ausgabe (Build 3, Apple Silicon, macOS 15 oder neuer) aus dem Kurmann-Apphouse installieren. Sie verwendet eine eigene Bundle-ID. Beim ersten Start den bisherigen **Arbeitsordner** wählen und den angezeigten Haushalt prüfen. Keine automatische Verschiebung der Daten.
 3. Für den Abgleich erneut mit dem persönlichen Passkey anmelden. Vor einer parallelen Bearbeitung im Web die bestätigte Revision prüfen. Bei einem Konflikt die beiden Fassungen vergleichen.
 
 ## Ausgaben
 
-- Cloudflare Pages liefert die private Web-Oberfläche über den bisherigen Produktionszweig aus. Bei einer alten Anzeige alle Tabs der Finanzwerkstatt schliessen und die Seite erneut öffnen.
+- Cloudflare Pages liefert die private Web-Oberfläche aus dem konfigurierten Produktionszweig aus. Bei einer alten Anzeige alle Tabs der Finanzwerkstatt schliessen und die Seite erneut öffnen.
 - GitHub Pages liefert weiterhin die lokale Dateiausgabe. Dort bleiben die Kassetten auf dem eigenen Gerät.
 - Die Mac-Ausgabe enthält die eingebaute Web-Oberfläche und die lesende Kommandozeile. Die signierte App mit der konkreten Projektkonfiguration bleibt im privaten Apphouse.
-- Die [Fach-API und der MCP-Adapter](docs/finanz-api.md) sind als lokal prüfbarer Quellcode enthalten. Die neuen Endpunkte, die strengere Sitzungsprüfung und externe OAuth-Zugänge werden mit diesem Release nicht auf Supabase aktiviert. Die bestehende Cloud-Konfiguration bleibt in Betrieb.
+- Die [Fach-API und der MCP-Adapter](docs/finanz-api.md) teilen sich dieselbe Fachlogik. ChatGPT-Werkzeugliste aktualisieren, benötigte Rechte und «Zugang … automatisch verlängern» beim erneuten Verbinden bestätigen. Bestehende Kurzfreigaben bleiben unverändert. Widerruf unter Haushalt und Konto oder /connect.
+
+## Komponenten und Übergang
+
+| Komponente | Version | Vertrag |
+| --- | --- | --- |
+| Mac | 0.6.0 (3) | vollständige lokale Kassette, auch offline |
+| Web | 0.6.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
+| API | 1.1.0 | /api/v1, additive Änderungen |
+| MCP | 0.3.0 | /mcp, plan_purchase bleibt verfügbar |
+| Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, unverändert für Mac 0.5.0 |
+
+Web, API und MCP führen eigene Stände in server/components.json. Die App-Version im Paket und die Importkennungen versionieren den gemeinsamen Client-Build. Alte Verträge erst nach einer Übergangsfrist ablösen. Ein Wechsel der API-Hauptversion erhält einen eigenen Pfad. MCP-Werkzeuge zunächst ergänzen, Berechtigungen niemals still erweitern.
+
+GitHub Actions prüft Änderungen. Auf main veröffentlicht der Workflow bei gesetzten Secrets SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF und BUDGET_PROJECT_ID die Funktionen budget-api und budget-mcp. Ohne Token zeigt der Lauf einen Hinweis auf die manuelle Auslieferung. Cloudflare Pages baut unabhängig mit npm run build und eigener Testsuite. Migrationen (file-sync.sql, chat.sql, chat-refresh.sql) jeweils einmalig vor dem abhängigen Code ausführen. budget-files und signierte Mac-Releases werden separat ausgeliefert. Bei Problemen die vorherige kompatible Funktion und Pages-Version wieder bereitstellen, keine produktiven Tabellen zurücksetzen.
 
 ## Sicherheit und Wiederherstellung
 

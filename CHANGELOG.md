@@ -5,6 +5,17 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.6.0] - 2026-12-18
+
+### Hinzugefügt
+
+- Geplante und bezahlte Ausgaben über die Fach-API und MCP erfassen, ändern, einem anderen Topf zuordnen und löschen. Belege hinzufügen, ersetzen oder lösen. Neue Rechte einzeln per Passkey freigeben.
+- Mac und Web übernehmen Änderungen und Belege beim Buchen einer Planung im selben Formular. Löschdialoge erläutern die Auswirkung auf den Saldo.
+- Persönliche Chat-Freigabe für 15 Minuten mit Passkey, optionalem Planungsrecht und Widerruf. Der externe Dienst erhält keine Supabase-Sitzung.
+- Chat-Verbindungen auf Wunsch bis zu 90 Tage ohne Verlängerung behalten und je Dienst widerrufen. Der Mac übernimmt unveränderte Dateien lokal. Die Webübersicht und lesende Fachabfragen laden Belege bei Bedarf.
+- Die Finanzwerkstatt bietet die Fach-API unter `/api/v1/` und MCP mit persönlicher OAuth-Freigabe unter `/mcp` auf ihrer eigenen Domain an.
+- Getrennte Versionsangaben für Web, API und MCP sowie automatisierte Prüfungen auf GitHub und Cloudflare.
+
 ## [0.5.0] - 2026-12-18
 
 ### Hinzugefügt

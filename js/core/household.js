@@ -1,7 +1,7 @@
 // The web workspace persists a verified file index and binary contents, never an archive.
 // ZIP bytes are transient adapters to the shared Budget validator and interchange code.
-import { cassetteFiles, materialize } from './file-revision.js?v=0.5.0';
-import { checkedCassette, createSyncStore, exchangeCassette, pendingCassette } from './sync.js?v=0.5.0';
+import { cassetteFiles, materialize, overview } from './file-revision.js?v=0.6.0';
+import { checkedCassette, createSyncStore, exchangeCassette, pendingCassette } from './sync.js?v=0.6.0';
 
 export function projectBackend(db) {
   async function unpack(record) {
@@ -21,12 +21,24 @@ export function projectBackend(db) {
 }
 
 // Called under the project lock. No cached content is read before both checks succeed.
-export async function openHousehold(cloud, database) {
+export async function openHousehold(cloud, database, lazy = false) {
   const user = await cloud.userId();
   if (!user) throw new Error('Bitte erneut anmelden.');
   const head = await cloud.read();
   const store = createSyncStore(projectBackend(database(user)));
   let record = await store.read();
+  if (lazy && !record?.operation && head.directory && head.revision !== record?.revision) {
+    const opened = await overview(head.directory, cloud.get);
+    const view = { revision: head.revision, operation: null, documentId: opened.doc.id };
+    // Keep the partial view in memory only. Detect a write from another tab.
+    const previous = record?.revision;
+    const read = store.read;
+    store.read = async () => {
+      const current = await read();
+      return !current?.operation && current?.revision === previous ? view : current;
+    };
+    return { store, record: view, opened };
+  }
   if (!record?.operation) {
     const result = await exchangeCassette(record, { read: async () => head, get: cloud.get });
     if (result.record) {
@@ -45,7 +57,7 @@ export async function importHousehold(bytes, current, store, cloud) {
   if (working?.operation || working?.revision !== current?.revision || head.revision !== (current?.revision ?? 0)) {
     throw new Error('Der Haushalt hat sich geändert. Bitte zuerst abgleichen.');
   }
-  if (working && (await checkedCassette(working.bytes)).doc.id !== opened.doc.id) {
+  if (working && (working.documentId ?? (await checkedCassette(working.bytes)).doc.id) !== opened.doc.id) {
     throw new Error('Die Datei gehört zu einem anderen Haushalt. Der bestehende Haushalt bleibt unverändert.');
   }
   const record = pendingCassette(bytes, head.revision);

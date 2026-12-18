@@ -46,11 +46,31 @@ html = html.replace("base-uri 'none';", "base-uri 'none'; worker-src 'self';")
   .replace('<meta name="color-scheme"', '<meta name="budget-offline-shell" content="on"><meta name="color-scheme"');
 await writeFile(new URL('index.html', output), html);
 
+if (endpoint) {
+  const {authorizationServer}=await import('../server/metadata.js');
+  const {ORIGIN}=await import('../js/core/passkeys.js');
+  const metadata=authorizationServer(ORIGIN+'/mcp');
+  await cp(new URL("server/components.json",root),new URL("components.json",output));
+  const worker=await readFile(new URL('server/proxy.js',root),'utf8');
+  await writeFile(new URL('_worker.js',output),worker.replace('export async function proxy','async function proxy').replace('__APP_ORIGIN__',ORIGIN).replace('__BACKEND_ORIGIN__',endpoint));
+  const include=['/api','/mcp','/.well-known/oauth-protected-resource'].flatMap(path=>[path,path+'/*']);
+  await writeFile(new URL('_routes.json',output),JSON.stringify({version:1,include,exclude:[]}));
+  await mkdir(new URL('.well-known/',output));
+  await writeFile(new URL('.well-known/oauth-authorization-server',output),JSON.stringify(metadata));
+  const page=await readFile(new URL('server/connect.html',root),'utf8');
+  await writeFile(new URL('connect.html',output),page.replaceAll('ENDPOINT',endpoint).replace('PUBLIC_KEY',key));
+  for (const file of ['connect.js','connect.css']) await cp(new URL('server/'+file,root),new URL(file,output));
+}
 await writeFile(new URL('_headers', output), `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Cache-Control: no-cache
+/.well-known/oauth-authorization-server
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+/connect
+  Cache-Control: no-store
 `);
 
 const assets = ['index.html'];
@@ -74,6 +94,7 @@ self.addEventListener('activate', event => event.waitUntil(caches.keys().then(ke
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (event.request.mode === 'navigate' && url.pathname !== '/' && url.pathname !== '/index.html') return;
   url.search = ''; url.hash = '';
   const target = event.request.mode === 'navigate' ? self.registration.scope : url.href;
   if (!urls.includes(target)) return;

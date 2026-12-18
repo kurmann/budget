@@ -1,3 +1,5 @@
+import {fileSchema,downloadReceipt} from './receipts.js';
+import {permission} from '../js/server/expenses.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -10,23 +12,57 @@ const positive = {type:'integer',minimum:1};
 const tools = [
   ['pots.read','list_pots','Töpfe und gebuchte Salden in Rappen mit Projektrevision lesen.',schema()],
   ['plans.read','list_plans','Geplante Ausgaben mit Projektrevision lesen.',schema()],
-  ['plans.create','plan_purchase','Eine offene Anschaffung einplanen. Keine Buchung. Für Wiederholungen dieselbe UUID verwenden.',
+  ['plans.create','plan_purchase','Kompatibilität mit plan_expense. Eine offene Ausgabe einplanen. Keine Buchung. Für Wiederholungen dieselbe UUID verwenden.',
     schema({pot:string, month:string, what:string, currency:{type:'string',enum:['CHF']}, amountMinor:positive,
       expectedRevision:positive, requestId:{type:'string',format:'uuid'}})],
 ].map(([permission,name,description,inputSchema])=>({permission,definition:{name,description,inputSchema,
   annotations:{readOnlyHint:permission!=='plans.create', destructiveHint:false, idempotentHint:true, openWorldHint:false}}}));
+
+const fileFields={file:fileSchema};
+const ids={kind:{type:'string',enum:['planned','booked']},id:string};
+const amounts={pot:string,what:string,amountMinor:positive};
+const details={area:string,note:string};
+const dates={month:string,date:string};
+const confirmation={confirm:{type:'boolean',const:true}};
+const mutation=(action,name,description,required,optional={},destructive=false)=>{
+  const common={expectedRevision:positive,requestId:{type:'string',format:'uuid'}};
+  const inputSchema=schema({...required,...common});
+  Object.assign(inputSchema.properties,optional);
+  return {action,permission:permission(action),definition:{name,description:description+
+    ' CHF in Rappen. Bei Wiederholung dieselbe requestId und Revision verwenden.',
+    inputSchema,annotations:{readOnlyHint:false,destructiveHint:destructive,idempotentHint:true,openWorldHint:false},
+    ...('file' in inputSchema.properties?{_meta:{'openai/fileParams':['file']}}:{})}};
+};
+tools.push(
+  {permission:'expenses.read',definition:{name:'list_expenses',description:'Geplante und gebuchte Ausgaben aller Töpfe mit IDs und Revision lesen. Belegverweise nur mit Belegrecht.',
+    inputSchema:schema(),annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}},
+  mutation('plan','plan_expense','Ausgabe im Monat JJJJ-MM einplanen, ohne Saldoänderung.',
+    {...amounts,month:string,currency:{type:'string',enum:['CHF']}},{...details,open:{type:'boolean'},...fileFields}),
+  mutation('record','record_expense','Bereits bezahlte Ausgabe zum Datum JJJJ-MM-TT im Journal erfassen. Bei vorhandener Planung pay_expense verwenden.',
+    {...amounts,date:string},{...details,...fileFields}),
+  mutation('edit','edit_expense','Eine Ausgabe ändern. Nur Änderungen angeben. month und open für Planung, date für Buchung.',
+    ids,{...amounts,...details,...dates,open:{type:'boolean'},...fileFields},true),
+  mutation('pay','pay_expense','Planung einmalig mitsamt Belegen ins Journal übernehmen. Datum JJJJ-MM-TT.',
+    {id:string,date:string},{amountMinor:positive,...fileFields}),
+  mutation('delete','delete_expense','Ausgabe nach ausdrücklicher Bestätigung löschen. Bei Buchungen ändert sich der Saldo.',
+    {...ids,...confirmation},{},true),
+  mutation('attach','attach_receipt','PDF, PNG oder JPEG bis 8 MiB anhängen. Mit replaceHash einen Beleg ersetzen.',
+    {...ids,...fileFields},{replaceHash:string},true),
+  mutation('detach','remove_receipt','Nach Bestätigung einen Beleg anhand sha256 von einer Ausgabe lösen.',
+    {...ids,receiptHash:string,...confirmation},{},true)
+);
 
 function reply(value, isError=false) {
   return {content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value,isError};
 }
 
 // Stateless. Project and audience are supplied exclusively by the host.
-export async function mcp(request,{identity,grants,db,storage,project,resource}) {
+export async function mcp(request,{identity,grants,db,storage,project,resource,fetchFile}) {
   try {
     if (!UUID.test(project) || !resource || new URL(resource).protocol!=='https:') return response({},503);
     if (request.method!=='POST') return response({},405);
     const origin = request.headers.get('origin');
-    if (origin && origin!==new URL(resource).origin) return response({},403);
+    if (origin && origin!==new URL(resource).origin && origin!=='https://finanzen.kurmann.swiss') return response({},403);
     const user = await identity(request);
     if (!user?.client || user.audience!==resource || !UUID.test(user.actor)) return response({},401);
     const {actor,client}=user;
@@ -34,19 +70,28 @@ export async function mcp(request,{identity,grants,db,storage,project,resource})
     if (!permissions.length) return response({},403);
     const allowed=tools.filter(tool=>permissions.includes(tool.permission));
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
-    const server=new Server({name:'finanzwerkstatt',version:'0.1.0'},{capabilities:{tools:{}}});
+    const server=new Server({name:'finanzwerkstatt',version:'0.3.0'},{capabilities:{tools:{}}});
     server.setRequestHandler(ListToolsRequestSchema,()=>({tools:allowed.map(t=>t.definition)}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
       const tool=allowed.find(t=>t.definition.name===params.name);
       if (!tool) return reply({error:'forbidden'},true);
       const args=params.arguments??{};
       const fields=tool.definition.inputSchema.required;
-      if (Object.keys(args).length!==fields.length || fields.some(k=>!Object.hasOwn(args,k)))
+      if (Object.keys(args).some(k=>!Object.hasOwn(tool.definition.inputSchema.properties,k)) || fields.some(k=>!Object.hasOwn(args,k)))
         return reply({error:'invalid_input'},true);
       try {
         if (params.name==='list_pots') return reply(await app.pots());
         if (params.name==='list_plans') return reply(await app.plans());
-        const {requestId:key,expectedRevision:expected,...plan}=args;
+        if (params.name==='list_expenses') return reply(await app.expenses());
+        const {requestId:key,expectedRevision:expected,file,...plan}=args;
+        if (tool.action) {
+          if (Object.hasOwn(args,"file") && !file) return reply({error:"invalid_file"},true);
+          if (file && !permissions.includes('receipts.manage')) return reply({error:'forbidden'},true);
+          const receipt=file?await downloadReceipt(file,fetchFile):undefined;
+          const result=await app.expense({...plan,action:tool.action,currency:plan.currency??'CHF',
+            ...(tool.action==='pay'?{kind:'planned'}:{})},{key,expected,receipt});
+          return reply(result,result.status!=='saved');
+        }
         const result=await app.plan(plan,{key,expected});
         return reply(result,result.status!=='saved');
       } catch (err) {

@@ -1,25 +1,26 @@
-import { canOpen, openAttachment } from './core/attachment.js?v=0.5.0';
-import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.5.0';
+import { verifiedBlob } from './core/file-revision.js?v=0.6.0';
+import { canOpen, openAttachment } from './core/attachment.js?v=0.6.0';
+import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.6.0';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.5.0';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.5.0';
-import { budgetCsv, journalCsv } from './core/csv.js?v=0.5.0';
-import { datesToText, parseDates } from './core/dates.js?v=0.5.0';
-import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.5.0';
-import { buildExample } from './core/example.js?v=0.5.0';
-import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.5.0';
-import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.5.0';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.6.0';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.6.0';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.6.0';
+import { datesToText, parseDates } from './core/dates.js?v=0.6.0';
+import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.6.0';
+import { buildExample } from './core/example.js?v=0.6.0';
+import { ATTACHMENT_TABLES, referencedAttachments, canonical, emptyDoc, newId } from './core/model.js?v=0.6.0';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.6.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
-} from './core/pots.js?v=0.5.0';
-import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.5.0';
-import { openHousehold, importHousehold } from './core/household.js?v=0.5.0';
-import { nativeBackend, nativeExport } from './core/native-store.js?v=0.5.0';
-import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.5.0';
-import { VERSION, VERSION_LABEL } from './core/version.js?v=0.5.0';
+} from './core/pots.js?v=0.6.0';
+import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.6.0';
+import { openHousehold, importHousehold } from './core/household.js?v=0.6.0';
+import { nativeBackend, nativeExport } from './core/native-store.js?v=0.6.0';
+import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.6.0';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.6.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
@@ -119,7 +120,7 @@ function confirmDialog(title, text, okLabel, { danger = false } = {}) {
  * type: text | amount | select | date | month | number | checkbox | textarea | files
  * onSubmit receives the values (amounts in Rappen); it may return a message to keep the form open.
  */
-function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, deleteLabel = 'Löschen', intro = '', extras = [] }) {
+function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDelete, alternateSubmit, deleteLabel = 'Löschen', intro = '', extras = [] }) {
   const control = (field) => {
     const id = `f-${field.name}`;
     const required = field.required ? ' required' : '';
@@ -157,6 +158,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         ${onDelete ? `<button type="button" class="danger" id="form-delete">${esc(deleteLabel)}</button><span class="spacer"></span>` : ''}
         <button type="button" data-action="close-dialog">Abbrechen</button>
         <button type="submit" class="primary">${esc(submitLabel)}</button>
+        ${alternateSubmit ? `<button type="submit" value="pay">${esc(alternateSubmit)}</button>` : ''}
       </div>
     </form>`);
 
@@ -190,7 +192,13 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(values[field.name])) return fail(`«${field.label}»: Bitte ein Datum wählen.`, field.name);
       }
     }
-    const message = await onSubmit(values);
+    if (form.dataset.saving) return;
+    form.dataset.saving = 'true';
+    let message;
+    try { message = await onSubmit(values, event.submitter?.value); }
+    catch (error) { message = error.message || 'Speichern fehlgeschlagen.'; }
+    finally { delete form.dataset.saving; }
+    if (!form.isConnected) return;
     if (message) fail(message);
     else closeDialog();
   });
@@ -405,7 +413,7 @@ async function save(saveAs) {
   const source = state.doc;
   let bytes;
   try {
-    bytes = await writeCassette(canonical(source), new Map(state.attachments));
+    bytes = await writeCassette(canonical(source), await completeAttachments(source, new Map(state.attachments)));
     if (nativeBridge) {
       const result = await nativeExport(nativeBridge, bytes, proposedFileName());
       if (result.done && state.doc === source && !state.syncRecord) {
@@ -1010,14 +1018,25 @@ const attachmentFields = (entry) => [
 async function collectAttachments(entry, { files, ...values }) {
   const kept = (entry.attachments ?? []).filter((_, index) => !values[`drop${index}`]);
   const added = (await addFiles(files)).filter((ref) => !kept.some((attachment) => attachment.sha256 === ref.sha256));
-  return [...kept, ...added];
+  return [...new Map([...kept, ...added].map(ref => [ref.sha256, ref])).values()];
 }
 
+const potField = entry => ({ name: 'pot', label: 'Topf', type: 'select', value: entry.pot,
+  options: state.doc.pots.map(pot => ({ value: pot.id, label: pot.name })) });
+async function deleteEntry(table, entry) {
+  const booked = table === 'journal';
+  const count = entry.attachments?.length ?? 0;
+  const detail = booked ? 'Der Saldo wird neu berechnet.' : 'Der gebuchte Saldo bleibt unverändert.';
+  if (await confirmDialog(booked ? 'Buchung löschen?' : 'Planung löschen?',
+    '«' + entry.what + '» entfernen? ' + detail + (count ? ' Verknüpfte Belege werden hier entfernt (' + count + ').' : ''),
+    'Löschen', { danger: true })) remove(table, entry.id);
+}
 function journalForm(id) {
   const entry = find('journal', id) ?? { pot: state.potId, date: today(), what: '', area: '', in: null, out: null, note: '', attachments: [] };
   openForm({
     title: id ? 'Buchung ändern' : 'Neue Buchung',
     fields: [
+      potField(entry),
       { name: 'date', label: 'Datum', type: 'date', value: entry.date, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
       { name: 'area', label: 'Bereich', type: 'text', value: entry.area, list: areaList(entry.pot, DEPOSIT_AREA), hint: 'Gruppiert die Buchungen im Topf, etwa «Möbel» oder «Geräte».' },
@@ -1034,18 +1053,21 @@ function journalForm(id) {
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
       const { date, what, area, note } = values;
-      upsert('journal', id, { pot: entry.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
+      state.potId = values.pot;
+      state.areaFilter = null;
+      upsert('journal', id, { pot: values.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
       return null;
     },
-    onDelete: id ? () => remove('journal', id) : null,
+    onDelete: id ? () => deleteEntry('journal', entry) : null,
   });
 }
 
 function planForm(id) {
-  const entry = find('plan', id) ?? { pot: state.potId, month: today().slice(0, 7), what: '', in: null, out: null, open: false, deposit: false, note: '' };
+  const entry = find('plan', id) ?? { pot: state.potId, month: today().slice(0, 7), what: '', in: null, out: null, open: true, deposit: false, note: '' };
   openForm({
     title: id ? 'Geplanten Eintrag ändern' : 'Neuer geplanter Eintrag',
     fields: [
+      potField(entry),
       { name: 'month', label: 'Monat', type: 'month', value: entry.month, required: true },
       { name: 'what', label: 'Was', type: 'text', value: entry.what, required: true },
       { name: 'area', label: 'Bereich', type: 'text', value: entry.area ?? '', list: areaList(entry.pot) },
@@ -1056,42 +1078,29 @@ function planForm(id) {
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
       datesField(entry),
       ...attachmentFields(entry),
+      ...(id ? [{ name: 'paidOn', label: 'Buchungsdatum', type: 'date', value: today(),
+        hint: 'Nur für «Ins Journal buchen». Dabei werden Änderungen und Belege übernommen und die Planung entfernt.' }] : []),
     ],
-    extras: id ? [{ label: 'bezahlt: ins Journal übernehmen', close: true, run: () => payPlanForm(id) }] : [],
-    onSubmit: async (values) => {
+    alternateSubmit: id ? 'Ins Journal buchen' : null,
+    onSubmit: async (values, action) => {
+      if (action === 'pay' && (!values.paidOn || (!values.in && !values.out))) return 'Datum und Betrag für die Buchung eingeben.';
       const parsed = parseDates(values.dates);
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
       const { month, what, area, open, deposit, note } = values;
-      upsert('plan', id, { pot: entry.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates });
+      const updated = { pot: values.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates };
+      state.potId = values.pot;
+      state.areaFilter = null;
+      if (action === 'pay') {
+        if (!find('plan', id)) return 'Diese Planung ist nicht mehr vorhanden.';
+        change(doc => {
+          doc.journal.push({ id: newId(), ...journalFromPlan(updated, values.paidOn) });
+          doc.plan = doc.plan.filter(item => item.id !== id);
+        });
+      } else upsert('plan', id, updated);
       return null;
     },
-    onDelete: id ? () => remove('plan', id) : null,
-  });
-}
-
-function payPlanForm(id) {
-  const entry = find('plan', id);
-  if (!entry) return;
-  const day = today();
-  openForm({
-    title: 'Ins Journal übernehmen',
-    intro: `«${entry.what}» ist bezahlt oder eingegangen: Der Eintrag wandert aus der Vorausplanung ins Journal.`,
-    submitLabel: 'Übernehmen',
-    fields: [
-      { name: 'date', label: 'Datum', type: 'date', value: day.startsWith(entry.month) ? day : `${entry.month}-01`, required: true },
-      { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
-      { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
-      { name: 'area', label: 'Bereich', type: 'text', value: entry.deposit ? DEPOSIT_AREA : entry.area ?? '', list: areaList(entry.pot, DEPOSIT_AREA) },
-    ],
-    onSubmit: (values) => {
-      if (!values.in && !values.out) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
-      change((doc) => {
-        doc.journal.push({ id: newId(), ...journalFromPlan(entry, values.date), in: values.in, out: values.out, area: values.area });
-        doc.plan = doc.plan.filter((item) => item.id !== id);
-      });
-      return null;
-    },
+    onDelete: id ? () => deleteEntry('plan', entry) : null,
   });
 }
 
@@ -1182,10 +1191,31 @@ function reconcileBooking(potId, counted, date) {
   });
 }
 
+async function completeAttachments(doc, attachments) {
+  if (web) for (const hash of referencedAttachments(doc).keys()) {
+    if (!attachments.has(hash)) attachments.set(hash, await verifiedBlob(hash, cloud.get));
+  }
+  return attachments;
+}
+
 async function viewAttachment(table, entryId, sha256, save = false) {
   if (!ATTACHMENT_TABLES.includes(table)) return;
   const attachment = find(table, entryId)?.attachments?.find((candidate) => candidate.sha256 === sha256);
-  const content = state.attachments.get(sha256);
+  let content = state.attachments.get(sha256);
+  if (web && attachment && !content) {
+    const cache = state.attachments;
+    const tab = !save && canOpen(attachment.ext) ? window.open('about:blank', '_blank') : null;
+    if (tab) tab.opener = null;
+    try {
+      content = await verifiedBlob(sha256, cloud.get);
+      if (cache !== state.attachments) { tab?.close(); return; }
+      cache.set(sha256, content);
+      if (tab) return openAttachment(attachment, content, null, download, {
+        URL, setTimeout: window.setTimeout.bind(window), open: url => tab.location.replace(url),
+      });
+      if (!save && canOpen(attachment.ext)) return showMessage('Beleg geladen', ['Bitte erneut öffnen oder Pop-ups erlauben.']);
+    } catch (error) { tab?.close(); return showMessage('Beleg nicht verfügbar', [error.message]); }
+  }
   if (!attachment || !content) {
     showMessage('Beleg fehlt', ['Dieser Beleg liegt nicht im Haushalt.']);
     return;
@@ -1218,7 +1248,7 @@ async function enterWeb() {
   opening = true;
   render();
   try {
-    const workspace = await syncLock(() => openHousehold(cloud, webDatabase));
+    const workspace = await syncLock(() => openHousehold(cloud, webDatabase, true));
     syncStore = workspace.store;
     if (workspace.record) showSyncedCassette(workspace.record, workspace.opened);
     void retrySync();
@@ -1252,6 +1282,7 @@ function webMenu() {
       ${state.doc ? '<button data-action="save-as">Kopie exportieren</button><button data-action="web-import">Kassette importieren …</button>' : ''}
       <button data-action="add-key">Weiteren Passkey hinzufügen</button>
       <button data-action="web-sync">Jetzt abgleichen</button>
+      <a href="/connect" target="_blank" rel="noopener noreferrer">Chat-Zugriffe widerrufen</a>
       ${state.syncRecord?.operation ? '<button data-action="sync-versions">Fassungen vergleichen</button>' : ''}
     </div>
     <p>Lokale Daten bleiben in diesem Browserprofil. Verwende am Arbeitsplatz ein persönliches Profil.</p>
@@ -1296,7 +1327,7 @@ async function saveWorking() {
         throw new Error('Der Arbeitsordner enthält eine andere Fassung. Sichere deine Änderungen über «Kassette exportieren».');
       }
       if (state.problems.length) throw new Error('Bitte zuerst die gemeldeten Kassettenfehler prüfen.');
-      const record = pendingCassette(await writeCassette(snapshot, attachments), working?.revision ?? 0);
+      const record = pendingCassette(await writeCassette(snapshot, await completeAttachments(snapshot, attachments)), working?.revision ?? 0);
       if (state.doc !== source) return;
       await syncStore.save(record);
       if (state.doc?.id !== source.id) return;
@@ -1481,8 +1512,11 @@ async function backgroundSync() {
   if (!syncStore || !cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open) return;
   if (!state.syncRecord) {
     if (web && !state.doc) await syncLock(async () => {
-      const workspace = await openHousehold(cloud, webDatabase);
-      if (workspace.record && !state.doc && !dialog.open) showSyncedCassette(workspace.record, workspace.opened);
+      const workspace = await openHousehold(cloud, webDatabase, true);
+      if (workspace.record && !state.doc && !dialog.open) {
+        syncStore = workspace.store;
+        showSyncedCassette(workspace.record, workspace.opened);
+      }
     }).catch(error => { syncStatus = error.message; });
     return;
   }
@@ -1491,6 +1525,16 @@ async function backgroundSync() {
     await syncLock(async () => {
       const working = await syncStore.read();
       if (working?.operation || !sameRevision(working, state.syncRecord)) return;
+      if (web) {
+        const head = await cloud.read();
+        if (head.revision === working.revision) return;
+        const workspace = await openHousehold(cloud, webDatabase, true);
+        if (workspace.record && state.doc === original && !state.dirty && !dialog.open) {
+          syncStore = workspace.store;
+          showSyncedCassette(workspace.record, workspace.opened);
+        }
+        return;
+      }
       const outcome = await exchangeCassette(working, cloud);
       if (outcome.status !== 'received' || state.doc !== original || state.dirty || dialog.open) return;
       await syncStore.save(outcome.record);
