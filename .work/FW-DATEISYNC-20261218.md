@@ -39,3 +39,5 @@ Entscheid für Passkeys auf finanzen.kurmann.swiss in docs/finanzwerkstatt-proto
 Passkey-Probe auf finanzen.kurmann.swiss live. App ohne OTP. Ersteinrichtung in Safari
 bis zur Gerätebestätigung geprüft. 56 JS-/SQL- und 4 Swift-Tests grün, Mac signiert.
 Persönliche Bestätigung, Mac-Rückruf und authentifizierter Live-Abgleich ausstehend.
+
+Nachtrag zur Probe 406b892 · Safari zeigt nach Anmeldung den leeren Haushalt. Supabase bestätigt die Sitzung mit der Methode passkey. Passwortwechsel im Ablauf vorausgesetzt, kein separater Auditnachweis. Mac-Testbau 1218.1947 mit leerem Probeordner geöffnet. Mac-Rückruf und Live-Abgleich noch offen.
