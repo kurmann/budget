@@ -1,7 +1,7 @@
 // The web workspace persists a verified file index and binary contents, never an archive.
 // ZIP bytes are transient adapters to the shared Budget validator and interchange code.
-import { cassetteFiles, materialize } from './file-revision.js?v=0.4.0';
-import { checkedCassette, createSyncStore, exchangeCassette, pendingCassette } from './sync.js?v=0.4.0';
+import { cassetteFiles, materialize } from './file-revision.js?v=0.5.0';
+import { checkedCassette, createSyncStore, exchangeCassette, pendingCassette } from './sync.js?v=0.5.0';
 
 export function projectBackend(db) {
   async function unpack(record) {

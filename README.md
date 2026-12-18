@@ -267,7 +267,7 @@ und der Kopf eines Topfs.
 ## Release
 
 Entwickelt wird auf GitHub. Ein Release ist der Push von `main` und Tag auf GitHub; GitHub Pages liefert den Stand
-danach an alle aus. Ein Artefakt wird nicht gebaut.
+der Dateiausgabe aus. Cloudflare Pages und die native Mac-Ausgabe sind im [Release-Vermerk](RELEASE.md) beschrieben.
 
 1. Änderungen bringen je eine Datei unter `.changes/` mit (Versionstyp `major`, `minor`, `patch` oder `none`).
 2. Beim Release: Version aus den Änderungsdateien bestimmen, nachführen (`node tools/set-version.mjs X.Y.Z` schreibt sie nach

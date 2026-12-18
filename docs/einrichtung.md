@@ -2,8 +2,7 @@
 
 Stand 18.12.2026, `FW-DATEISYNC-20261218`. Cloudflare-Konto und Supabase-Projekt bestehen.
 Schema, privater Bucket, Probehaushalt und Edge Function sind eingerichtet.
-Abschnitte 1 und 2 bei dieser Installation nicht wiederholen. Die folgenden Schritte sind
-für den geprüften Prototyp vorbereitet, noch keine Bestätigung einer funktionierenden Cloud-Installation.
+Abschnitte 1 und 2 bei dieser Installation nicht wiederholen. Für den Auslieferungsstand siehe [Release-Vermerk](../RELEASE.md).
 Nur erfundene Daten verwenden, bis der Live-Rundlauf mit beiden Konten bestanden ist.
 
 ## 1. Konten
@@ -87,7 +86,7 @@ werden ausschliesslich serverseitig verwendet. Niemals den Service Role Key als 
 
 Alternativ kann eine verbundene Supabase-Entwicklerverbindung Migration und Deployment übernehmen.
 Dieser Zugang ist Projektverwaltung, nicht der spätere MCP-Zugang für Finanzaktionen.
-Die CLI ist auf dem geprüften Mac noch nicht installiert; ein echtes Deployment wurde nicht ausgeführt.
+Die bisherige Funktion läuft bereits. Die neue Fassung mit Passkey-Prüfung erst nach dem unten beschriebenen Anmeldetest bereitstellen.
 
 ## 5. Cloudflare Pages
 
@@ -96,7 +95,7 @@ Aktueller Cloudflare-Ablauf: Workers & Pages → Create application → unten **
 für diesen ADR wird ausdrücklich Pages verwendet.
 
 - Repository: `kurmann/budget`; Zugriff auf dieses Repo begrenzen.
-- Prototypzweig: `codex/dateiabgleich` (kein Merge auf main nötig).
+- Produktionszweig für Cloudflare Pages: `codex/dateiabgleich`. Beim Release auf den geprüften Stand vorspulen.
 - Framework: None.
 - Build command: `npm run build`.
 - Build output directory: `dist`.
@@ -109,7 +108,9 @@ für diesen ADR wird ausdrücklich Pages verwendet.
 Nach dem Build die zugeteilte `https://<name>.pages.dev`-Adresse notieren. Die eigene Domain in Pages zuordnen und den CNAME beim DNS-Anbieter setzen. Der Code wird öffentlich ausgeliefert; private Dateien liegen nur im
 privaten Supabase-Projekt. Echte Daten gehören weder ins Git-Repo noch in Pages-Assets.
 
-## 6. Dieselbe Verbindung in die Mac-Probe einbauen
+## 6. Dieselbe Verbindung in die Mac-Ausgabe einbauen
+
+Für die signierte Release-Ausgabe mit den drei unten genannten Variablen `scripts/build-release.sh` verwenden. Das Skript erzeugt das Xcode-Projekt mit XcodeGen und prüft Bundle, Version und Signatur. Die Testbauten sind getrennt von der Release-Ausgabe.
 
 Mit denselben drei öffentlichen Konfigurationswerten `scripts/testbau.sh` ausführen:
 

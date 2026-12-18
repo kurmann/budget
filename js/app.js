@@ -1,25 +1,25 @@
-import { canOpen, openAttachment } from './core/attachment.js?v=0.4.0';
-import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.4.0';
+import { canOpen, openAttachment } from './core/attachment.js?v=0.5.0';
+import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.5.0';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.4.0';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.4.0';
-import { budgetCsv, journalCsv } from './core/csv.js?v=0.4.0';
-import { datesToText, parseDates } from './core/dates.js?v=0.4.0';
-import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.4.0';
-import { buildExample } from './core/example.js?v=0.4.0';
-import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.4.0';
-import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.4.0';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.5.0';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.5.0';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.5.0';
+import { datesToText, parseDates } from './core/dates.js?v=0.5.0';
+import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.5.0';
+import { buildExample } from './core/example.js?v=0.5.0';
+import { ATTACHMENT_TABLES, canonical, emptyDoc, newId } from './core/model.js?v=0.5.0';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.5.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
-} from './core/pots.js?v=0.4.0';
-import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.4.0';
-import { openHousehold, importHousehold } from './core/household.js?v=0.4.0';
-import { nativeBackend, nativeExport } from './core/native-store.js?v=0.4.0';
-import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.4.0';
-import { VERSION, VERSION_LABEL } from './core/version.js?v=0.4.0';
+} from './core/pots.js?v=0.5.0';
+import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.5.0';
+import { openHousehold, importHousehold } from './core/household.js?v=0.5.0';
+import { nativeBackend, nativeExport } from './core/native-store.js?v=0.5.0';
+import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.5.0';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.5.0';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];

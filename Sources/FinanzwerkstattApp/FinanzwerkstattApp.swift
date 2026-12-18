@@ -7,12 +7,16 @@ import FinanzwerkstattCore
 @main struct FinanzwerkstattApp: App {
     @NSApplicationDelegateAdaptor(Lifecycle.self) var lifecycle
     var body: some Scene {
-        Window("Finanzwerkstatt · Prototyp", id: "haushalt") {
+        Window("Finanzwerkstatt", id: "haushalt") {
             VStack(spacing: 0) {
                 BudgetView()
                 HStack {
+                    #if DEBUG
                     Text("Testbau \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") · FW-DATEISYNC-20261218")
                         .foregroundStyle(.orange)
+                    #else
+                    Text("Version " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") + " beta").foregroundStyle(.secondary)
+                    #endif
                     Spacer()
                     Text("BagIt auf diesem Mac").foregroundStyle(.secondary)
                 }.font(.caption).padding(8)
@@ -164,7 +168,7 @@ struct BudgetView: NSViewRepresentable {
         if let store { return store }
         let panel = NSOpenPanel()
         panel.title = "Lokalen Arbeitsordner der Finanzwerkstatt wählen"
-        panel.message = "Hier entstehen die BagIt-Kassetten. Für den Prototyp bitte einen leeren Probeordner wählen."
+        panel.message = "Wähle den bisherigen Arbeitsordner oder einen neuen Ordner für deine BagIt-Kassetten."
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { throw StoreError.invalid("Kein Arbeitsordner gewählt.") }
         let chosen = try WorkingStore(root: url)

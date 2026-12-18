@@ -5,6 +5,21 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.5.0] - 2026-12-18
+
+### Hinzugefügt
+
+- Finanzwerkstatt für macOS mit lokalem BagIt-Arbeitsordner, Offline-Arbeit, automatischer Sicherung und lesender Kommandozeile.
+- Gemeinsamer Haushalt im Web und auf dem Mac mit persönlichen Passkeys und Projektmitgliedschaften.
+- Dateiweise Übertragung mit SHA-256, Wiederaufnahme nach Abbruch und Erhalt konkurrierender Fassungen.
+- Fach-API für Töpfe, Anschaffungsplanung und PDF-Offerten sowie MCP-Werkzeuge mit eigenen Freigaben als lokal geprüfter Entwicklungsstand. Hinweise zur Aktivierung im [Release-Vermerk](RELEASE.md).
+
+### Geändert
+
+- Der dateiweise Abgleich löst den ZIP-Piloten mit dessen 4-MiB-Grenze ab. Bestehende Budgetkassetten bleiben lesbar. Vollständiger Import und Export bleiben verfügbar. Es erfolgt keine automatische Migration alter Cloud-Bestände.
+- Mac und Web verwenden ein gemeinsames Symbol. Bilder und PDFs öffnen in der Standard-App beziehungsweise in einem eigenen Tab. Die Schreibmaschinenschrift bleibt auf die Datendarstellung konzentriert.
+- Der Quellcode des persönlichen Dateidiensts prüft zusätzlich den Passkey-Nachweis. Die Umstellung der laufenden Supabase-Funktion erfolgt separat.
+
 ## [0.4.0] - 2026-12-04
 
 ### Hinzugefügt
