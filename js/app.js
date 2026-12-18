@@ -214,11 +214,14 @@ function change(mutate) {
   if (!state.dirty) state.dirtySince = new Date().toISOString();
   state.dirty = true;
   render();
-  scheduleDraft();
+  if (nativeBridge && (state.syncRecord || !nativeBridge.workingPath)) {
+    void saveNative();
+  } else scheduleDraft();
 }
 
 function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false, dirtySince = null }) {
   const previous = state.doc;
+  nativeError = null;
   Object.assign(state, {
     doc, attachments, fileName, handle, problems, dirty, syncRecord: null, potId: doc.pots[0]?.id ?? null, areaFilter: null,
     dirtySince: dirty ? dirtySince ?? new Date().toISOString() : null, draftSavedAt: null, draftError: null,
@@ -381,11 +384,25 @@ $('#file-input').addEventListener('change', (event) => {
 
 async function save(saveAs) {
   if (!state.doc) return;
-  if (globalThis.budgetNative && !state.syncRecord && !saveAs) return startSync();
+  if (nativeBridge && !saveAs) {
+    if (!state.syncRecord && nativeBridge.workingPath) return save(true);
+    return saveNative();
+  }
   if (state.syncRecord && !saveAs) return saveSyncedCassette();
+  const source = state.doc;
   let bytes;
   try {
-    bytes = await writeCassette(state.doc, state.attachments);
+    bytes = await writeCassette(canonical(source), new Map(state.attachments));
+    if (nativeBridge) {
+      const result = await nativeExport(nativeBridge, bytes, proposedFileName());
+      if (result.done && state.doc === source && !state.syncRecord) {
+        state.dirty = false;
+        state.dirtySince = null;
+        nativeError = null;
+        render();
+      }
+      return;
+    }
   } catch (error) {
     showMessage('Nicht gespeichert', [error.message], error.details?.slice(0, 20) ?? []);
     return;
@@ -518,6 +535,13 @@ function startView() {
 
 /** Where the browser cannot write back into the file, say what "Speichern" does, as long as something is unsaved. */
 function saveNotice() {
+  if (nativeBridge) {
+    if (nativeError) return `<p class="notice">${esc(nativeError)} <button data-action="save">Erneut versuchen</button> <button data-action="save-as">Kassette exportieren…</button></p>`;
+    if (state.syncRecord) return '';
+    return nativeBridge.workingPath
+      ? '<p class="notice">Separate Vorschau. Änderungen nur über das Menü als Kassette exportieren. <button data-action="sync-open">Zum Haushalt</button></p>'
+      : '<p class="notice">Die erste Änderung übernimmt diese Kassette in den Arbeitsordner. <button data-action="save">Jetzt übernehmen</button></p>';
+  }
   if (!state.dirty || window.showSaveFilePicker) return '';
   if (nativeBridge || state.syncRecord) return `<p class="notice no-print">Ungespeichert. «Speichern» sichert die Änderungen ${nativeBridge ? 'im lokalen BagIt-Arbeitsordner' : 'in diesem Browser'}.</p>`;
   return `<p class="notice no-print">Ungespeichert. Dieser Browser kann nicht in die Datei zurückschreiben: «Speichern» (Cmd-S) lädt eine
@@ -739,6 +763,12 @@ function updateChip() {
   if (state.dirty) {
     text = `ungespeichert seit ${clock(state.dirtySince)}`;
     if (draftEnabled()) text += state.draftError ? ' · Entwurf nicht gesichert' : state.draftSavedAt ? ` · Entwurf gesichert ${clock(state.draftSavedAt)}` : '';
+  }
+  if (nativeBridge) {
+    if (!state.syncRecord && !state.dirty) text = 'Vorschau';
+    if (state.syncRecord && !cloud) text = 'Lokal gesichert';
+    if (state.dirty && nativeSaving && !nativeError) text = 'Wird gesichert …';
+    if (nativeError) text = 'Nicht gesichert';
   }
   chip.textContent = text;
   chip.title = state.draftError ?? '';
@@ -1151,7 +1181,50 @@ function sameRevision(left, right) {
 function showSyncedCassette(record, opened) {
   setDocument(opened);
   state.syncRecord = record;
+  if (nativeBridge) render(); else updateChip();
+}
+
+// Keep the confirmed edit immutable while the bridge writes the preceding generation.
+let nativeSaving = 0;
+let nativeError = null;
+async function saveNative() {
+  if (!state.doc || (state.syncRecord && !state.dirty)) return;
+  const source = state.doc;
+  const snapshot = canonical(source);
+  const attachments = new Map(state.attachments);
+  nativeSaving++;
+  nativeError = null;
   updateChip();
+  try {
+    await syncLock(async () => {
+      if (state.doc !== source || (state.syncRecord && !state.dirty)) return;
+      const working = await syncStore.read();
+      if (state.syncRecord ? !sameRevision(working, state.syncRecord) : working) {
+        throw new Error('Der Arbeitsordner enthält eine andere Fassung. Sichere deine Änderungen über «Kassette exportieren».');
+      }
+      if (state.problems.length) throw new Error('Bitte zuerst die gemeldeten Kassettenfehler prüfen.');
+      const record = pendingCassette(await writeCassette(snapshot, attachments), working?.revision ?? 0);
+      if (state.doc !== source) return;
+      await syncStore.save(record);
+      if (state.doc?.id !== source.id) return;
+      state.syncRecord = record;
+      if (state.doc === source) {
+        state.dirty = false;
+        state.dirtySince = null;
+        removeDraft(source.id);
+        render();
+      }
+    });
+    if (!state.dirty) void retrySync();
+  } catch (error) {
+    if (state.doc !== source) return;
+    nativeError = error.message;
+    render();
+    if (!dialog.open) showMessage('Nicht lokal gesichert', [nativeError]);
+  } finally {
+    nativeSaving--;
+    updateChip();
+  }
 }
 
 async function saveSyncedCassette() {
@@ -1191,7 +1264,7 @@ async function syncDialog(message = syncStatus) {
     <p>${nativeBridge ? 'Lokaler BagIt-Arbeitsordner auf diesem Mac.' : 'Arbeitsfassung im Browser-Speicher (IndexedDB), kein BagIt-Ordner.'}</p>
     ${nativeBridge?.workingPath ? `<p>${esc(nativeBridge.workingPath)}</p>` : ''}
     ${!cloud ? '<p>Cloud-Abgleich noch nicht eingerichtet.</p>' : ''}
-    <p class="dialog-text">${esc(message || (working?.operation
+    <p class="dialog-text">${esc(message || (cloud && working?.operation
       ? 'Die Kassette ist lokal gesichert. Der Abgleich steht noch aus.'
       : 'Eine gemeinsame Haushaltskassette mit mehreren Töpfen.'))}</p>
     <div class="dialog-buttons">
@@ -1331,6 +1404,7 @@ async function backgroundSync() {
       const outcome = await exchangeCassette(working, cloud);
       if (outcome.status !== 'received' || state.doc !== original || state.dirty || dialog.open) return;
       await syncStore.save(outcome.record);
+      if (state.doc !== original || state.dirty || dialog.open) return;
       showSyncedCassette(outcome.record, outcome.opened);
       syncStatus = 'Cloud-Stand vollständig geprüft und übernommen.';
     });
@@ -1395,7 +1469,11 @@ const actions = {
     await syncDialog('Abgemeldet. Die lokale Kassette bleibt auf diesem Gerät.');
   },
   'sync-open': openLocalSync,
-  'sync-start': startSync,
+  'sync-start': () => {
+    if (!nativeBridge) return startSync();
+    closeDialog();
+    return saveNative();
+  },
   'sync-now': syncNow,
   'sync-versions': syncVersions,
   'sync-use-cloud': (data) => resolveSync('cloud', data),
@@ -1556,7 +1634,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 's' || !state.doc) return;
   event.preventDefault();
-  if (!dialog.open) save(event.shiftKey);
+  if (!dialog.open) void save(event.shiftKey);
 });
 
 // Rows open their detail view with Enter or Space as well.
@@ -1596,7 +1674,14 @@ if (syncStore) {
   $('#sync-footer').hidden = false;
   $('#local-footer').hidden = true;
   if (nativeBridge) {
-    $('#sync-button').textContent = 'Arbeitsordner / Abgleich';
+    document.body.classList.add('mac');
+    $('#save-state').setAttribute('role', 'status');
+    globalThis.budgetAction = action => {
+      if (dialog.open) return;
+      if (['auto', 'dark', 'light'].includes(action)) return applyTheme(action);
+      if (action === 'save-as' && !state.doc) return showMessage('Keine Kassette geöffnet', ['Öffne zuerst ein Budget.']);
+      document.querySelector(`header [data-action="${action}"]`)?.click();
+    };
     $('#sync-footer').textContent = 'Gespeichert wird im lokalen BagIt-Arbeitsordner. Cloud-Abgleich erfolgt nur bei eingerichteter Verbindung.';
   }
   window.addEventListener('online', backgroundSync);
@@ -1628,7 +1713,7 @@ if (location.hash.startsWith('#beispiel')) {
 }
 
 // Native close protection uses the same unsaved flag as the browser warning.
-globalThis.budgetCanClose = () => !state.dirty;
+globalThis.budgetCanClose = () => !state.dirty && !nativeSaving;
 
 if ($('meta[name="budget-offline-shell"]') && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.error('Offline-Oberfläche nicht eingerichtet:', error));

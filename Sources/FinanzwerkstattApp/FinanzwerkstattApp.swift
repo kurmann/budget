@@ -6,29 +6,51 @@ import FinanzwerkstattCore
 @main struct FinanzwerkstattApp: App {
     @NSApplicationDelegateAdaptor(Lifecycle.self) var lifecycle
     var body: some Scene {
-        WindowGroup("Finanzwerkstatt · Prototyp") {
+        Window("Finanzwerkstatt · Prototyp", id: "haushalt") {
             VStack(spacing: 0) {
                 BudgetView()
                 HStack {
                     Text("Testbau \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") · FW-DATEISYNC-20261218")
                         .foregroundStyle(.orange)
                     Spacer()
-                    Text("Budget-Oberfläche in nativer Mac-App · BagIt auf diesem Mac").foregroundStyle(.secondary)
+                    Text("BagIt auf diesem Mac").foregroundStyle(.secondary)
                 }.font(.caption).padding(8)
-            }.frame(minWidth: 1000, minHeight: 680)
+            }.frame(minWidth: 920, minHeight: 640)
+            .toolbar {
+                ToolbarItem {
+                    Menu {
+                        Button("Kassette exportieren…", systemImage: "square.and.arrow.up") { Lifecycle.run("save-as") }
+                        Button("Arbeitsordner und Abgleich…", systemImage: "arrow.triangle.2.circlepath") { Lifecycle.run("sync") }
+                        Divider()
+                        Button("Kassette öffnen…", systemImage: "folder") { Lifecycle.run("open") }
+                        Button("Neues Budget", systemImage: "doc.badge.plus") { Lifecycle.run("new") }
+                        Button("Beispiel laden") { Lifecycle.run("example") }
+                        Divider()
+                        Menu("Darstellung") {
+                            Button("System") { Lifecycle.run("auto") }
+                            Button("Hell") { Lifecycle.run("light") }
+                            Button("Dunkel") { Lifecycle.run("dark") }
+                        }
+                    } label: { Label("Weitere Aktionen", systemImage: "ellipsis.circle") }
+                    .help("Kassette, Abgleich und Darstellung")
+                }
+            }
         }
     }
 }
 
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
     static weak var web: WKWebView?
+    static func run(_ action: String) {
+        web?.callAsyncJavaScript("globalThis.budgetAction?.(action)", arguments: ["action": action], in: nil, in: .page) { _ in }
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let web = Self.web else { return .terminateNow }
         web.evaluateJavaScript("globalThis.budgetCanClose?.() ?? true") { value, _ in
             if value as? Bool == true { sender.reply(toApplicationShouldTerminate: true); return }
             let alert = NSAlert()
             alert.messageText = "Änderungen noch nicht gespeichert"
-            alert.informativeText = "Bitte zuerst in der Finanzwerkstatt speichern. Die App bleibt geöffnet."
+            alert.informativeText = "Warte auf die lokale Sicherung oder exportiere die Vorschau über das Menü oben rechts."
             alert.runModal()
             sender.reply(toApplicationShouldTerminate: false)
         }
@@ -120,7 +142,8 @@ struct BudgetView: NSViewRepresentable {
             if method == "export" {
                 guard let text = value["contents"] as? String, let bytes = Data(base64Encoded: text), let name = value["name"] as? String else { throw StoreError.invalid("Ungültiger Export.") }
                 let panel = NSSavePanel(); panel.nameFieldStringValue = URL(fileURLWithPath: name).lastPathComponent
-                if panel.runModal() == .OK, let url = panel.url { try bytes.write(to: url, options: .atomic) }
+                guard panel.runModal() == .OK, let url = panel.url else { reply(id, ["done": false]); return }
+                try bytes.write(to: url, options: .atomic)
                 reply(id, ["done": true]); return
             }
             let selected = try chooseStore()
@@ -148,8 +171,8 @@ struct BudgetView: NSViewRepresentable {
         web?.evaluateJavaScript("globalThis.budgetCanClose?.() ?? true") { [weak self] value, _ in
             if value as? Bool == true { self?.closing = true; sender.performClose(nil) }
             else {
-                let alert = NSAlert(); alert.messageText = "Bitte zuerst speichern"
-                alert.informativeText = "Die Änderungen sind noch nicht im Arbeitsordner gesichert."
+                let alert = NSAlert(); alert.messageText = "Noch nicht gesichert"
+                alert.informativeText = "Warte auf die lokale Sicherung oder exportiere die Vorschau über das Menü oben rechts."
                 alert.runModal()
             }
         }

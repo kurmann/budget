@@ -11,3 +11,6 @@ bump: minor
 ### Kompatibilität und Daten
 - Bestehende Budgetkassetten bleiben lesbar, vollständiger ZIP-Export bleibt erhalten. Das 4-MiB-Pilotlimit für Gesamt-ZIPs entfällt.
 - Neuer Cloud-Vertrag getrennt vom alten ZIP-Piloten. Keine automatische Datenmigration oder Löschung. Noch kein Produktrelease und keine Live-Abnahme.
+
+### Geändert
+- Die Mac-App sichert bestätigte Änderungen automatisch. Export und Abgleich stehen im nativen Menü. Tabellen und Betragsübersichten behalten die Schreibmaschinenschrift.

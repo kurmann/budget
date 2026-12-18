@@ -1,7 +1,8 @@
 # Cloudflare und Supabase einrichten
 
-Stand 18.12.2026, `FW-DATEISYNC-20261218`. Laut Patrick existieren noch kein Cloudflare-Konto
-und kein Supabase-Projekt. Es wurde nichts live bereitgestellt. Die folgenden Schritte sind
+Stand 18.12.2026, `FW-DATEISYNC-20261218`. Cloudflare-Konto und Supabase-Projekt bestehen.
+Schema, privater Bucket, Probehaushalt und Edge Function sind eingerichtet.
+Abschnitte 1 und 2 bei dieser Installation nicht wiederholen. Die folgenden Schritte sind
 für den geprüften Prototyp vorbereitet, noch keine Bestätigung einer funktionierenden Cloud-Installation.
 Nur erfundene Daten verwenden, bis der Live-Rundlauf mit beiden Konten bestanden ist.
 
@@ -9,7 +10,7 @@ Nur erfundene Daten verwenden, bis der Live-Rundlauf mit beiden Konten bestanden
 
 1. Bei https://dash.cloudflare.com/sign-up ein persönliches Cloudflare-Konto erstellen und E-Mail bestätigen.
    Für den Prototyp keine Domain übertragen und keine DNS-Einträge ändern.
-2. Bei https://supabase.com/dashboard ein Supabase-Konto erstellen. Neues Projekt `finanzwerkstatt-probe`
+2. Bei https://supabase.com/dashboard ein Supabase-Konto erstellen. Neues Projekt `Finanzwerkstatt`
    in einer bewusst gewählten Region anlegen. Datenbankpasswort selbst sicher aufbewahren, nicht in Chat oder Git schreiben.
 3. Für den ersten Durchgang noch keinen echten Finanzbestand importieren.
 

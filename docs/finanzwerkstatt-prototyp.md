@@ -12,7 +12,7 @@ werden nicht als Testdaten verwendet.
 
 Patrick bestätigt am 18.12.: **eine gemeinsame Haushaltskassette mit mehreren Töpfen**.
 Mac-App und Web zuerst, MCP danach. Die spätere Adresse ist `finanzen.kurmann.swiss`;
-für die Probe genügt `pages.dev`. Cloudflare-Konto und Supabase-Projekt sind noch nicht eingerichtet.
+für die Probe genügt `pages.dev`. Cloudflare-Konto und Supabase-Projekt sind angelegt.
 
 ## Fachmodell und gemeinsame Oberfläche
 
@@ -45,7 +45,11 @@ Es ist ein nativer Mac-Rahmen mit gemeinsamer Web-Oberfläche, noch keine vollst
   Dateiverzeichnisse in PostgreSQL. Die Cloud enthält keine öffentliche Finanzseite.
   Cloudflare liefert öffentlichen Programmcode; Finanzdaten werden erst nach Authentifizierung und Mitgliedschaft gelesen.
 
-Speichern ist bewusst. Die Anzeige meldet Ungespeichertes, lokale Sicherung und ausstehenden
+Die Mac-App sichert jede bestätigte Änderung am Haushalt automatisch im Arbeitsordner.
+Offene Formulare sind noch keine bestätigten Änderungen. Im leeren Ordner startet die erste
+Änderung den Haushalt. Bei vorhandenem Haushalt bleiben andere Kassetten in einer separaten
+Vorschau. Über das native Menü sind Export, Abgleich und Darstellung erreichbar.
+Der Browser behält das explizite Speichern und die optionale Entwurfssicherung. Die Anzeige meldet Ungespeichertes, lokale Sicherung und ausstehenden
 Abgleich getrennt. Neustart erhält erfolgreich gespeicherte Änderungen; ungespeicherte Eingaben
 werden nicht als gesichert behauptet. Im Browser hält ein Service Worker nur die statische Oberfläche
 für einen späteren Offline-Start, niemals Supabase-Antworten oder Anmeldedaten.

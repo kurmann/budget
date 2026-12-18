@@ -69,3 +69,17 @@ Alle Proben verwenden erfundene Daten. Persönliche Finanzdokumente wurden nicht
 - Mac ist ein nativer Swift/WebKit-Rahmen mit gemeinsamer Web-Bedienung. Kein separat neu implementiertes SwiftUI-Fachfrontend.
 
 Nächster Betriebsschritt: `docs/einrichtung.md`. Erst nach dessen Live-Rundlauf echte Daten übernehmen.
+
+## Nachtrag zur zweiten Mac-Probe und zum Start der Cloud-Einrichtung
+
+- Testbau 1218.1852 hat die Titeländerung im Probehaushalt automatisch gesichert.
+  Nach vollständigem Beenden erschien der neue Titel in 1218.1853 wieder.
+  Getrennte Beispielvorschau bearbeitet, über das SwiftUI-Menü exportiert, mit
+  `node tools/check-cassette.mjs` geprüft und den unveränderten Haushalt wieder geöffnet.
+  50 Node- und 4 Swift-Prüfungen bestanden.
+- Live im zuvor leeren Supabase-Projekt geprüft und eingerichtet. Vier Tabellen mit RLS,
+  privater Bucket, Probeprojekt mit Revision 0. Anonyme und angemeldete Browserrollen können
+  die privilegierte Datenbankfunktion nicht ausführen, die Serverrolle kann es.
+  Die Edge Function wurde mit zehn Modulen über `deno bundle --platform deno`
+  gebündelt, im Dashboard vor dem Deploy vollständig zurückgelesen und bereitgestellt.
+  Diese Einrichtung allein belegt keinen erfolgreichen Abgleich.
