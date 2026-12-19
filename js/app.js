@@ -1,3 +1,4 @@
+import { documents, isInventory, isPotFileRow, setPotFiles, splitNote, bookingNote } from './core/documents.js?v=0.8.1';
 import { annex } from './core/annex.js?v=0.8.1';
 import { statement, period, family, owner, rootOf, copyAsPlan } from './core/statements.js?v=0.8.1';
 import { verifiedBlob } from './core/file-revision.js?v=0.8.1';
@@ -148,7 +149,11 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
     }
   };
   const row = (field) =>
-    field.type === 'checkbox'
+    field.type === 'library'
+      ? `<details class="library"><summary>Vorhandene Belege (${field.options.length})</summary>
+        <input type="search" placeholder="Dateiname oder Herkunft" aria-label="Belege suchen"><div>
+        ${field.options.map(({file,label}) => `<label class="field check"><input type="checkbox" name="library" value="${esc(file.sha256)}"><span>${esc(label)}</span></label>`).join('')}</div></details>`
+      : field.type === 'checkbox'
       ? `<label class="field check"><input type="checkbox" name="${field.name}"${field.value ? ' checked' : ''}><span>${esc(field.label)}</span></label>`
       : `<label class="field"><span>${esc(field.label)}</span>${control(field)}${field.hint ? `<span class="hint">${esc(field.hint)}</span>` : ''}</label>`;
 
@@ -165,6 +170,16 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
     </form>`);
 
   const form = $('form', dialog);
+  const openedDoc = state.doc;
+  const search = form.querySelector('.library input[type=search]');
+  search?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') event.preventDefault();
+  });
+  search?.addEventListener('input', ({target}) => {
+    for (const label of target.parentElement.querySelectorAll('label')) {
+      label.style.display = label.textContent.toLowerCase().includes(target.value.toLowerCase()) ? '' : 'none';
+    }
+  });
   const fail = (message, name) => {
     $('#form-error').textContent = message;
     $('#form-error').hidden = false;
@@ -175,7 +190,10 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
     const values = {};
     for (const field of fields) {
       const element = form.elements[field.name];
-      if (field.type === 'checkbox') values[field.name] = element.checked;
+      if (field.type === 'library') {
+        const selected = new Set(new FormData(form).getAll('library'));
+        values.library = field.options.filter(o => selected.has(o.file.sha256)).map(o => o.file);
+      } else if (field.type === 'checkbox') values[field.name] = element.checked;
       else if (field.type === 'files') values[field.name] = [...element.files];
       else if (field.type === 'amount') {
         const raw = element.value.trim();
@@ -194,6 +212,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(values[field.name])) return fail(`«${field.label}»: Bitte ein Datum wählen.`, field.name);
       }
     }
+    if (openedDoc !== state.doc) return fail('Daten aktualisiert. Bitte Eintrag erneut öffnen.');
     if (form.dataset.saving) return;
     form.dataset.saving = 'true';
     let message;
@@ -542,16 +561,41 @@ const attachmentLinks = (table, entry) =>
         ? ` <button ${attrs} data-action="download-attachment" aria-label="${label} herunterladen" title="Herunterladen">↓</button>` : ''}</small>`;
     })
     .join('');
-/** Free texts of the whole budget (pot "") or of a pot, as blocks that open their form. */
-function textsSection(potId,group=null) {
-  const texts = state.doc.texts.filter((entry) => entry.pot === potId && !entry.funding && (owner(state.doc,entry)??null)===group);
-  return `<section class="block">
-      <div class="block-head"><h2>Texte und Dokumente</h2><div class="buttons"><button type="button" data-action="add-text" data-pot="${potId}">+ Text oder Dokument</button></div></div>
-      ${texts.length
-        ? texts.map((entry) => `<details><summary>${esc(entry.title||entry.kind)}</summary>` + textBlock(entry, ` tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-text" data-id="${entry.id}"`) + attachmentLinks('texts', entry)+'</details>').join('')
-        : `<p class="empty">Keine Texte. Hier haben Grundsätze, Zitate und Erklärungen ${potId ? 'zu diesem Topf' : 'zum Budget'} Platz.</p>`}
-    </section>`;
+function notes(potId, group=null) {
+  const entries = state.doc.texts.filter(t => t.pot === potId && !t.funding &&
+    !isInventory(t) && !isPotFileRow(t) && (owner(state.doc,t) ?? null) === group);
+  if (!entries.length && potId) return '';
+  return `<details${potId && !group ? ' class="block"' : ''}><summary>Notizen (${entries.length})</summary>
+    ${entries.map(t => `<details><summary>${esc(t.title || t.kind)}</summary>
+      ${textBlock(t)}${attachmentLinks('texts',t)}
+      <button data-action="edit-text" data-id="${t.id}">Notiz bearbeiten</button></details>`).join('')}
+    <button data-action="add-text" data-pot="${potId}">+ Notiz</button></details>`;
 }
+
+function fileLink({table,row,file}) {
+  return attachmentLinks(table,{id:row.id, attachments:[file]});
+}
+
+function archiveView() {
+  const originals = documents(state.doc).filter(d => d.originals.length);
+  if (!originals.length) return '';
+  const section = (title, files) => `<details><summary>${title} (${files.length})</summary>
+    ${files.map(d => d.originals.map(ref => `<p><small>${esc(ref.row.source)}</small>
+      ${fileLink(ref)}</p>`).join('')).join('')}</details>`;
+  return `<section class="block"><h2>Originalarchiv · gesamter Haushalt</h2>
+    <p class="muted">Zum Zuordnen den gewünschten Eintrag bearbeiten und «Vorhandene Belege» öffnen.</p>
+    ${section('Nicht zugeordnete Dokumente', originals.filter(d => !d.uses.length))}
+    ${section('Zugeordnete Originale', originals.filter(d => d.uses.length))}</section>`;
+}
+
+function potReceipts(pot) {
+  const refs = documents(state.doc).map(d => d.uses.filter(u => u.row.pot === pot)).filter(r => r.length);
+  return refs.length ? `<details class="block"><summary>Belege im Topf (${refs.length})</summary>
+    ${refs.map(uses => `<p>${fileLink(uses[0])}<small>${esc(uses.map(({row}) =>
+      [row.date || row.month, row.what || row.title].filter(Boolean).join(' · ')).join(', '))}</small></p>`).join('')}
+    </details>` : '';
+}
+
 const lead = (label, value) => {
   const isAmount = typeof value === 'number';
   return `<div class="lead"><span>${esc(label)}</span><i></i><b${isAmount && value < 0 ? ' class="neg"' : ''}>${isAmount ? formatAmount(value) : esc(value)}</b></div>`;
@@ -650,8 +694,8 @@ function budgetView() {
         ${lead('Nicht verplant pro Jahr', summary.unplanned.year)}
       </div>
       <p class="muted"><small>Das Budget ist eine Planung, keine Buchhaltung: Es führt nicht alle Ein- und Ausgaben nach. Nachgeführt werden nur die Töpfe.</small></p>
+      ${notes('')}
     </section>
-    ${textsSection('')}
     <section class="block">
       <div class="block-head"><h2>Einnahmen</h2><div class="buttons"><button type="button" data-action="add-income">+ Einnahme</button></div></div>
       ${summary.income.length
@@ -699,7 +743,7 @@ function caseDetail(pot,item,summaries){
     const direct=data[key].filter(r=>r.statement===item.id);
     return `<details class="block" ${direct.length<8?'open':''}><summary>${label} (${direct.length})</summary>
       ${direct.map(r=>`<button class="case-row" data-action="edit-${key}" data-id="${r.id}">
-        <span>${esc(r.what)}<small>${key==='journal'?formatDate(r.date):monthLabel(r.month)} · ${esc(r.area||'')}</small></span>
+        <span>${esc(r.what)}<small>${key==='journal'?formatDate(r.date):monthLabel(r.month)} · ${esc(r.area||'')}</small>${noteLine(r.note)}</span>
         <span>${formatAmount(r.out-r.in)}</span></button>${attachmentLinks(key,r)}`).join('')}</details>`;
   }
   return `<section class="block">
@@ -717,6 +761,7 @@ function caseDetail(pot,item,summaries){
     <div class="buttons"><button data-action="add-journal">+ Buchung</button><button data-action="add-plan">+ Planung</button>
     <button data-action="sub-case" data-id="${item.id}">+ Unterabrechnung</button>
     <button data-action="copy-case" data-id="${item.id}">Als Planung kopieren</button></div>
+    ${notes(pot.id,item.id)}
     ${children.map(statementTile).join('')}</section>
     ${rows('journal','Einzelbuchungen')}${rows('plan','Planungen')}
     <details class="block"><summary>Belege inkl. Unterabrechnungen (${data.files.length})</summary>
@@ -725,8 +770,7 @@ function caseDetail(pot,item,summaries){
         const row=data[table].find(r=>r.attachments?.some(a=>a.sha256===f.sha256));
         if(row) return attachmentLinks(table,{attachments:[f],id:row.id});
       }
-    }).join('')}</details>
-    ${textsSection(pot.id,item.id)}`;
+    }).join('')}</details>`;
 }
 
 function copyForm(id){
@@ -782,7 +826,7 @@ function statementForm(id,pot,parent=null,seed=null) {
   const original=state.doc;
   const candidates=[];
   for(const table of ['journal','plan','texts']) for(const row of original[table]){
-    if(row.pot!==item.pot || row.funding || row.deposit) continue;
+    if(row.pot!==item.pot || row.funding || isInventory(row) || isPotFileRow(row) || row.deposit) continue;
     const link=table==='texts'?owner(original,row):row.statement;
     if(!link || link===id || (parent||item.statement) && link===(parent||item.statement))
       candidates.push({table,row,link,name:table+'_'+row.id});
@@ -792,7 +836,7 @@ function statementForm(id,pot,parent=null,seed=null) {
       {name:'parent',label:'Übergeordnete Abrechnung',type:'select',value:item.statement??parent,
         options:[{value:'',label:'Direkt im Topf'},...groupChoices(item.pot,id?family(original,id):new Set())]},
       {name:'title',label:'Vorhaben',type:'text',value:item.title,required:true},
-      {name:'text',label:'Erläuterung',type:'textarea',value:item.text},
+      {name:'text',label:'Notiz',type:'textarea',value:item.text},
       ...[['target','Zielbetrag (leer für tatsächliche Kosten)'],['saved','Eigene Sparmittel'],['advanced','Vorschuss aus der Reserve'],['returned','Bestätigt zurückgeführt (leer falls ungeklärt)']]
         .map(([name,label])=>({name,label,type:'amount',value:f[name]??null,nullable:true})),
       {name:'closed',type:'checkbox',label:'Vorhaben abgeschlossen',value:f.closed},
@@ -856,7 +900,7 @@ function potsView() {
       return `<button type="button" class="pot" data-action="select-pot" data-id="${candidate.id}" aria-pressed="${candidate.id === pot?.id}">
         <span>${candidate.archived?"Archiv · ":""}${esc(candidate.name)}</span><span class="${balance < 0 ? 'neg' : 'muted'}">${formatAmount(balance)}</span></button>`;
     })
-    .join('')}<button type="button" data-action="add-pot">+ Topf</button><button data-action="archives">${archiveOpen?'Nur aktive':'Archiv anzeigen'}</button></div>`;
+    .join('')}<button type="button" data-action="add-pot">+ Topf</button><button data-action="archives">${archiveOpen?'Nur aktive':'Archiv anzeigen'}</button></div>${archiveOpen ? archiveView() : ''}`;
   if (!pot) return `${list}<section class="block"><p class="empty">Noch kein Topf. Ein Topf ist Geld für einen Zweck, etwa «Anschaffungen»: mit monatlicher Einzahlung, Journal und Vorausplanung.</p></section>`;
 
   const groups=doc.texts.filter(t=>t.pot===pot.id && t.funding);
@@ -925,6 +969,7 @@ function potsView() {
     <section class="block clickable" tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-pot" data-id="${pot.id}">
       <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2>
         <div class="buttons"><button type="button" data-action="edit-pot" data-id="${pot.id}" title="Name, Einzahlung und Saldoziel ändern, den Topf verschieben oder löschen">Topf bearbeiten</button></div></div>
+      ${doc.texts.filter(t => t.pot === pot.id && isPotFileRow(t)).map(t => attachmentLinks('texts',t)).join('')}
       <div class="leads">
         ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
@@ -933,7 +978,7 @@ function potsView() {
         ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
       </div>
     </section>
-    ${textsSection(pot.id)}
+    ${notes(pot.id)}
     ${areas.length > 1
       ? `<section class="block">
       <div class="block-head"><h2>Bereiche <small>Ausgaben des Topfs nach Bereich; ein Klick zeigt nur diesen Bereich</small></h2></div>
@@ -974,7 +1019,8 @@ function potsView() {
             .map((year) => `<tr><td>${year.year}</td>${amount(year.in)}${amount(year.out)}${amount(year.balance)}</tr>`)
             .join('')}</tbody></table></div>`
         : '<p class="empty">Noch keine Buchungen.</p>'}
-    </section>`;
+    </section>
+    ${potReceipts(pot.id)}`;
 }
 
 function reportView() {
@@ -1174,6 +1220,7 @@ function itemForm(id) {
 }
 
 function potForm(id) {
+  const files = state.doc.texts.find(t => t.pot === id && isPotFileRow(t)) ?? {};
   const entry = find('pots', id) ?? { name: '', monthlyDeposit: null, goal: null, note: '' };
   const used = id ? ['journal', 'plan', 'wishes', 'texts'].reduce((sum, table) => sum + state.doc[table].filter((item) => item.pot === id).length, 0) : 0;
   openForm({
@@ -1183,13 +1230,19 @@ function potForm(id) {
       { name: 'monthlyDeposit', label: 'Einzahlung pro Monat', type: 'amount', value: entry.monthlyDeposit },
       { name: 'goal', label: 'Saldoziel', type: 'amount', value: entry.goal, nullable: true, hint: 'Leer lassen, wenn der Topf kein Ziel hat.' },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
+      ...attachmentFields(files),
     ],
-    onSubmit: (values) => {
-      upsert('pots', id, values);
-      if (!id) {
-        state.potId = state.doc.pots[state.doc.pots.length - 1].id;
-        render();
-      }
+    onSubmit: async values => {
+      const attachments = await collectAttachments(files, values);
+      const {name, monthlyDeposit, goal, note} = values;
+      const pot = id || newId();
+      state.potId = pot;
+      change(doc => {
+        const data = {name, monthlyDeposit, goal, note};
+        if (id) Object.assign(entry,data);
+        else doc.pots.push({id:pot, ...data});
+        setPotFiles(doc,pot,attachments,newId);
+      });
     },
     extras: id ? moveExtras((dir) => moveWithin('pots', id, dir)) : [],
     deleteLabel: 'Topf löschen',
@@ -1208,10 +1261,12 @@ function potForm(id) {
 }
 
 async function addFiles(files) {
+  const original = state.doc;
   const refs = [];
   for (const file of files) {
     const content = new Uint8Array(await file.arrayBuffer());
     const sha256 = await sha256Hex(content);
+    if (original !== state.doc) throw Error('Daten aktualisiert. Bitte Eintrag erneut öffnen.');
     state.attachments.set(sha256, content);
     const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(file.name)?.[1] ?? 'bin').toLowerCase();
     refs.push({ sha256, ext, name: file.name.normalize('NFC') });
@@ -1230,15 +1285,28 @@ const datesField = (entry) => ({
   name: 'dates', label: 'Weitere Daten', type: 'textarea', value: datesToText(entry.dates),
   hint: 'Eines pro Zeile, etwa «Bestellt: 03.05.2026» oder «Garantie bis: 2028-10-17».',
 });
-const attachmentFields = (entry) => [
-  ...(entry.attachments ?? []).map((attachment, index) => ({ name: `drop${index}`, label: `Beleg «${attachment.name}» entfernen`, type: 'checkbox', value: false })),
-  { name: 'files', label: 'Beleg anhängen', type: 'files', hint: 'Bild oder PDF. Der Beleg wird mit dem Eintrag gesichert.' },
-];
+function attachmentFields(entry) {
+  const options = documents(state.doc)
+    .filter(d => !entry.attachments?.some(a => a.sha256 === d.file.sha256))
+    .map(({file, originals, uses}) => {
+      const ref = originals[0] || uses[0];
+      const label = [file.name, ref.row.what || ref.row.source || ref.row.title,
+        uses.length ? '' : 'nicht zugeordnet'].filter(Boolean).join(' · ');
+      return {file,label};
+    });
+  return [
+    ...(options.length ? [{type:'library', name:'library', options}] : []),
+    ...(entry.attachments ?? []).map((attachment, index) => ({ name: `drop${index}`, label: `Beleg «${attachment.name}» entfernen`, type: 'checkbox', value: false })),
+    { name: 'files', label: 'Neue Belege anhängen', type: 'files', hint: 'Optional. Du kannst mehrere Dateien auswählen.' },
+  ];
+}
 /** The attachments an entry has after the form: the kept ones plus the new files. */
-async function collectAttachments(entry, { files, ...values }) {
+async function collectAttachments(entry, { files, library = [], ...values }) {
+  const original = state.doc;
   const kept = (entry.attachments ?? []).filter((_, index) => !values[`drop${index}`]);
   const added = (await addFiles(files)).filter((ref) => !kept.some((attachment) => attachment.sha256 === ref.sha256));
-  return [...new Map([...kept, ...added].map(ref => [ref.sha256, ref])).values()];
+  if (original !== state.doc) throw Error('Daten aktualisiert. Bitte Eintrag erneut öffnen.');
+  return [...new Map([...kept, ...added, ...library].map(ref => [ref.sha256, ref])).values()];
 }
 
 const potField = entry => ({ name: 'pot', label: 'Topf', type: 'select', value: entry.pot,
@@ -1262,7 +1330,8 @@ function journalForm(id) {
       { name: 'area', label: 'Bereich', type: 'text', value: entry.area, list: areaList(entry.pot, DEPOSIT_AREA), hint: 'Gruppiert die Buchungen im Topf, etwa «Möbel» oder «Geräte».' },
       { name: 'in', label: 'Ein', type: 'amount', value: entry.in || null },
       { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
-      { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
+      { name: 'estimated', label: 'Betrag geschätzt', type: 'checkbox', value: splitNote(entry.note).estimated },
+      { name: 'note', label: 'Notiz', type: 'textarea', value: splitNote(entry.note).note },
       datesField(entry),
       ...attachmentFields(entry),
     ],
@@ -1276,10 +1345,10 @@ function journalForm(id) {
       const parsed = parseDates(values.dates);
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
-      const { date, what, area, note } = values;
+      const { date, what, area } = values;
       state.potId = values.pot;
       state.areaFilter = null;
-      upsert('journal', id, { statement:values.assignment, pot: values.pot, date, what, area, in: values.in, out: values.out, note, attachments, dates: parsed.dates });
+      upsert('journal', id, { statement:values.assignment, pot: values.pot, date, what, area, in: values.in, out: values.out, note: bookingNote(values), attachments, dates: parsed.dates });
       return null;
     },
     onDelete: id ? () => deleteEntry('journal', entry) : null,
@@ -1299,7 +1368,8 @@ function planForm(id) {
       { name: 'out', label: 'Aus', type: 'amount', value: entry.out || null },
       { name: 'open', label: 'Noch offen oder eine Annahme', type: 'checkbox', value: entry.open },
       { name: 'deposit', label: 'Ist die Einzahlung aus dem Budget', type: 'checkbox', value: entry.deposit },
-      { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
+      { name: 'estimated', label: 'Betrag geschätzt', type: 'checkbox', value: splitNote(entry.note).estimated },
+      { name: 'note', label: 'Notiz', type: 'textarea', value: splitNote(entry.note).note },
       datesField(entry),
       ...attachmentFields(entry),
       ...(id ? [{ name: 'paidOn', label: 'Buchungsdatum', type: 'date', value: today(),
@@ -1315,8 +1385,8 @@ function planForm(id) {
       const parsed = parseDates(values.dates);
       if (parsed.error) return parsed.error;
       const attachments = await collectAttachments(entry, values);
-      const { month, what, area, open, deposit, note } = values;
-      const updated = { statement:values.assignment, pot: values.pot, month, what, area, in: values.in, out: values.out, open, deposit, note, attachments, dates: parsed.dates };
+      const { month, what, area, open, deposit } = values;
+      const updated = { statement:values.assignment, pot: values.pot, month, what, area, in: values.in, out: values.out, open, deposit, note: bookingNote(values), attachments, dates: parsed.dates };
       state.potId = values.pot;
       state.areaFilter = null;
       if (action === 'pay') {
@@ -1360,9 +1430,9 @@ function wishForm(id) {
 
 /** A free text of the whole budget (pot "") or of a pot. */
 function textForm(id, potId) {
-  const entry = find('texts', id) ?? { pot: potId, kind: 'principle', title: '', text: '', source: '' };
+  const entry = find('texts', id) ?? { pot: potId, kind: 'note', title: '', text: '', source: '' };
   openForm({
-    title: id ? 'Text ändern' : 'Neuer Text',
+    title: id ? 'Notiz ändern' : 'Neue Notiz',
     fields: [
       ...(entry.pot?[groupField({...entry,statement:owner(state.doc,entry)})]:[]),
       { name: 'kind', label: 'Art', type: 'select', value: entry.kind, options: Object.entries(TEXT_KINDS).map(([value, label]) => ({ value, label })) },

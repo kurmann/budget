@@ -74,10 +74,18 @@ ist, zeigt sein letzter Abgleich mit dem tatsächlichen Bestand. Das steht auch 
 - **Bereiche:** Jede Buchung, jeder geplante Eintrag und jeder Wunsch hat einen frei gewählten Bereich («Möbel»,
   «Geräte», «Unterkunft»). Der Topf zeigt dazu eine Übersicht (eingegangen, ausgegeben, Saldo, geplant); ein Klick auf
   einen Bereich zeigt nur dessen Einträge. So bleibt der Überblick, ohne für jede Gruppe einen eigenen Topf zu führen.
-- **Texte:** Grundsätze, Zitate, Erklärungen und Hinweise, zum ganzen Budget oder zu einem Topf; mit Überschrift,
-  Absätzen und Quelle. Sie stehen auch im Bericht.
-- **Belege:** Bild oder PDF an eine Buchung, einen geplanten Eintrag oder einen Wunsch hängen (etwa eine Offerte), in der
-  App ansehen und herunterladen. Die Datei liegt in der Kassette.
+- **Notizen und Schätzungen** lassen sich beim Bearbeiten erfassen. Eine Notiz wie «Bar bezahlt,
+  Quittung fehlt» genügt. Bei Buchungen und Planungen setzt **Betrag geschätzt** das sichtbare
+  Kennzeichen `[Geschätzt]` an den Anfang der Notiz. Es bleibt beim Übernehmen ins Journal erhalten.
+  Bestehende Erklärungen und Quellen lassen sich unter **Notizen** aufklappen.
+- **Belege** direkt beim Topf, der Abrechnung, der Buchung, der Planung oder dem Wunsch anhängen.
+  Unter **Vorhandene Belege** nach Dateiname oder Herkunft suchen und mehrere Dateien auswählen.
+  Ein Beleg kann zu mehreren Buchungen gehören. **Belege im Topf** führt ihn einmal mit seinen Zuordnungen.
+- **Töpfe → Archiv anzeigen** öffnet das Originalarchiv des gesamten Haushalts. Unter
+  **Nicht zugeordnete Dokumente** stehen importierte Originale ohne aktuellen Verweis.
+  Nach dem Lösen der letzten Zuordnung erscheinen sie dort wieder. Das gilt für die gesicherten
+  Importe aus dem Altordner. Ein neu hochgeladener Beleg ohne weitere Verknüpfung wird beim
+  Entfernen aus der Kassette gelöst. Das Importverzeichnis selbst gehört nicht zum Ausdruck.
 - **Weitere Daten:** Neben dem Datum der Buchung beliebig viele benannte Daten («Bestellt», «Geliefert», «Garantie bis»).
 - **Kassette:** Neu, Öffnen (Dateiauswahl oder Hineinziehen), Speichern, Speichern unter. Beim Öffnen wird jede Datei
   gegen das Manifest geprüft; Abweichungen werden gemeldet. Ungespeichertes ist sichtbar, und vor dem Schliessen warnt
@@ -349,6 +357,6 @@ Der frühere [ZIP-Pilot](docs/kassetten-abgleich.md) ist separat dokumentiert un
 
 ## Abrechnungen und Unterlagen
 
-Unter Töpfe eine Abrechnung anlegen und die zugehörigen Kostenzeilen auswählen. Die Sammelzeile öffnet die Originale. Sparmittel und Reservevorschüsse nur einmal zuordnen. Für Belege ohne Buchung unter Texte und Dokumente einen Eintrag mit Quelle anlegen. Der Bericht bietet Zeitraum, Kurzfassung, Belegauswahl und Vorschau. PDFs werden lokal mit PDF.js 5.4.624 (Apache-2.0, Lizenz in js/pdf/LICENSE) gerendert. Der Ausdruck enthält gerasterte Seiten. Die Originale bleiben unverändert.
+Unter Töpfe eine Abrechnung anlegen und die zugehörigen Kostenzeilen auswählen. Die Sammelzeile öffnet die Originale. Sparmittel und Reservevorschüsse nur einmal zuordnen. Übergreifende Belege direkt am Topf oder an der Abrechnung ablegen. Der Bericht bietet Zeitraum, Kurzfassung, Belegauswahl und Vorschau. PDFs werden lokal mit PDF.js 5.4.624 (Apache-2.0, Lizenz in js/pdf/LICENSE) gerendert. Der Ausdruck enthält gerasterte Seiten. Die Originale bleiben unverändert.
 
 Die lokale Probe mit `node tools/rehearse.mjs <Kassette> <Altordner>` arbeitet im Speicher. Sie prüft Dateiinhalte und Salden beim Übergang zur Webübersicht und zurück. Verknüpfungen und Sonderdateien zunächst prüfen. Vor einer echten Übernahme beide Bestände sichern, den aktuellen Webstand vergleichen und alle privaten Dokumente und Konflikte separat entscheiden. Für die ersten neuen Abrechnungen alle schreibenden Clients aktualisieren.

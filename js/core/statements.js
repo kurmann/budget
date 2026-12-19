@@ -1,7 +1,8 @@
+import { isInventory } from './documents.js?v=0.8.1';
 // An explicit link always wins. null keeps a detached legacy note at pot level.
 // For old imports only infer a unique, closed trip from its source and year.
 export function owner(doc,row) {
-  if (row.funding || row.statement !== undefined || !row.source) return row.statement;
+  if (isInventory(row) || row.funding || row.statement !== undefined || !row.source) return row.statement;
   const words=s=>s.normalize('NFC').toLowerCase().replace(/[^\p{L}\d]+/gu,' ').trim();
   const source=words(row.source);
   const matches=doc.texts.filter(t=>{
@@ -88,7 +89,7 @@ export function period(doc, scope, from='', until='') {
   const journal = doc.journal.filter(row => includes(row.pot) && inside(row.date));
   const plan = doc.plan.filter(row => includes(row.pot) &&
     (!from || row.month >= from.slice(0,7)) && (!until || row.month <= until.slice(0,7)));
-  const texts = doc.texts.filter(row => includes(row.pot));
+  const texts = doc.texts.filter(row => includes(row.pot) && !isInventory(row));
   const files = new Map();
   for (const row of [...journal, ...plan, ...texts, ...doc.wishes.filter(w => includes(w.pot))]) {
     for (const file of row.attachments ?? []) {

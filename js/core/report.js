@@ -1,3 +1,4 @@
+import { isInventory, isPotFileRow } from './documents.js?v=0.8.1';
 import { statement, family, period } from './statements.js?v=0.8.1';
 // The printable report: typewriter setting on A4 sheets, figures like in an old schoolbook.
 // Returns HTML text; no DOM. The date of the report ("Stand") is the only "today" in it and
@@ -56,6 +57,7 @@ export function textBlock(entry, attributes = '') {
 }
 
 function textsPart(texts) {
+  texts = texts.filter(t => !isInventory(t) && !isPotFileRow(t));
   return texts.length ? `<h3>Grundsätze und Erklärungen</h3>${texts.map((entry) => textBlock(entry)).join('')}` : '';
 }
 
@@ -266,9 +268,9 @@ export function discussion(doc,opts) {
         ${lead('Vorschuss',g.advanced)}${lead('Noch zurückzuführen',g.outstanding===null?'ungeklärt':g.outstanding)}</div>`;
     });
     const entries=(rows,field)=>rows.length?table('<th>Wann</th><th>Posten</th><th>Ein</th><th>Aus</th>',rows.map(r=>
-      `<tr><td>${esc(r[field])}</td><td>${esc(r.what)}${refs(r)}</td>${num(r.in)}${num(r.out)}</tr>`).join('')):'';
+      `<tr><td>${esc(r[field])}</td><td>${esc(r.what)}${refs(r)}${note(r.note)}</td>${num(r.in)}${num(r.out)}</tr>`).join('')):'';
     return `<section class="report-part"><h2>${esc(p.name)}${subject?' · '+esc(subject.title):''}${p.archived?' · Archiv':''}</h2>
-      ${lead('Gebuchte Eingänge',sum(actual,'in'))}${lead('Gebuchte Ausgaben',sum(actual,'out'))}
+      ${single?'':note(p.note)}${lead('Gebuchte Eingänge',sum(actual,'in'))}${lead('Gebuchte Ausgaben',sum(actual,'out'))}
       ${single?'':lead('Saldo bis Periodenende',sum(end,'in')-sum(end,'out'))}
       ${lead('Geplante Ausgaben inkl. Annahmen',sum(plans,'out'))}
       ${groups.join('')}

@@ -320,3 +320,10 @@ details.block { background:var(--sheet); margin-bottom:1rem; padding:.5rem 1rem 
 .block > .buttons { display:flex; flex-wrap:wrap; gap:.5rem; margin:.75rem 0 }
 .block > small { display:block; overflow-wrap:anywhere }
 dialog .check:has(input[name^="area"]), dialog .check:has(input[name="chooseAll"]) { border-top:1px solid var(--line); padding-top:.7rem; font-weight:700 }
+
+.library summary { cursor: pointer; font-weight: 600; }
+.library input[type=search] { width: 100%; margin: .5rem 0; padding: .4rem; }
+.library > div { max-height: 32vh; overflow-y: auto; }
+.library label { padding: .4rem 0; overflow-wrap: anywhere; }
+.library input[type=checkbox] { flex-shrink: 0; }
+.block button.link { overflow-wrap: anywhere; }
