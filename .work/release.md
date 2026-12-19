@@ -1,3 +1,5 @@
-status: idle
-
-Web und Mac 0.10.0 (6), API 1.4 und MCP 0.6 ausgeliefert. Siehe FW-SERIEN-20261219.
+status: releasing
+manager: Codex MacBook
+feature: FW-MCP-20261219
+base_commit: cd38207
+target: MCP 0.7.0
