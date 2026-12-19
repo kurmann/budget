@@ -1,3 +1,5 @@
-status: idle
-
-Finanzwerkstatt v0.6.0 Build 3 (e8a42d3) veröffentlicht. Betriebsnachweis und offene CI-Konfiguration siehe FW-PLATTFORM-20261218.
+status: reserved
+attempt_id: fw-20261219-berichte-01
+owner: Codex MacBook
+base: 2d37c46 (v0.6.0)
+features: FW-DRUCK-20261219 FW-MIGRATION-20261219
