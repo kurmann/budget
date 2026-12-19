@@ -5,6 +5,18 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Web und Mac 0.9.0 - 2026-12-19
+
+### Hinzugefügt
+
+- Belege direkt am Topf, an Abrechnungen, Planungen und Buchungen verwalten. Vorhandene Dokumente suchen und mehrfach zuordnen.
+- Schätzungen markieren und Notizen direkt erfassen. Die Belegübersicht zeigt jede Datei einmal mit ihren Verwendungen.
+- Das Archiv zeigt noch nicht zugeordnete Originale. Die importierten Dateien bleiben erhalten.
+
+### Geändert
+
+- Mac-Build 5 enthält auch die Abrechnungen, Icons und Versionsanzeige der Web-Ausgaben 0.7.1 bis 0.8.1. Das Kassettenformat bleibt gegenüber Web 0.8.1 unverändert.
+
 ## Web 0.8.1 - 2026-12-19
 
 ### Behoben

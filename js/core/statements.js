@@ -1,4 +1,4 @@
-import { isInventory } from './documents.js?v=0.8.1';
+import { isInventory } from './documents.js?v=0.9.0';
 // An explicit link always wins. null keeps a detached legacy note at pot level.
 // For old imports only infer a unique, closed trip from its source and year.
 export function owner(doc,row) {

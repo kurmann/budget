@@ -1,7 +1,7 @@
-import { credentialFor, optionsFor } from './passkeys.js?v=0.8.1';
-import { readCassette } from './cassette.js?v=0.8.1';
+import { credentialFor, optionsFor } from './passkeys.js?v=0.9.0';
+import { readCassette } from './cassette.js?v=0.9.0';
 
-import { cassetteFiles, materialize, uploadRevision } from './file-revision.js?v=0.8.1';
+import { cassetteFiles, materialize, uploadRevision } from './file-revision.js?v=0.9.0';
 
 export async function checkedCassette(bytes) {
   const opened = await readCassette(bytes);
