@@ -61,5 +61,5 @@ jobs:
           PROJECT: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
           for fn in budget-api budget-mcp; do
-            "$RUNNER_TEMP/cli/node_modules/.bin/supabase" functions deploy "$fn" --project-ref "$PROJECT" --use-api
+            "$RUNNER_TEMP/cli/node_modules/.bin/supabase" functions deploy "$fn" --remote="$PROJECT" --use-api --yes
           done
