@@ -42,9 +42,11 @@ tools.push(
     {name:string,group:string,amountMinor:money,rhythm:{type:'string',enum:['week','month','year']},...confirmation},{id:string},true),
   mutation('archive','set_pot_archived','Topf archivieren oder reaktivieren. Zuvor Saldo und offene Planungen nennen und bestätigen lassen.',
     {id:string,archived:{type:'boolean'},...confirmation},{},true),
-  mutation('statement','save_statement','Abrechnung anlegen oder mit id aktualisieren. entries ersetzt alle zugehörigen Journal-IDs. Nur nach Bestätigung. returned null bei unklarer Rückführung.',
+  mutation('statement','save_statement','Abrechnung anlegen oder mit id aktualisieren. entries ersetzt direkte Journal-IDs. Optional parent (null löst), plans und documents ersetzen direkte Zuordnungen. Nur nach Bestätigung. returned null bei unklarer Rückführung.',
     {title:string,pot:string,entries:{type:'array',items:string},target:nullable,saved:money,advanced:money,returned:nullable,
-      closed:{type:'boolean'},hidden:{type:'boolean'},...confirmation},{id:string},true),
+      closed:{type:'boolean'},hidden:{type:'boolean'},...confirmation},{id:string,parent:{type:['string','null']},plans:{type:'array',items:string},documents:{type:'array',items:string}},true),
+  mutation('copyStatement','copy_statement_to_plan','Ausgewählte Ausgaben als offene Planung mit Unterabrechnungen kopieren. selected enthält journal/ID oder plan/ID. Ohne Belege. Monat JJJJ-MM. Vorher bestätigen.',
+    {id:string,title:string,month:string,selected:{type:'array',items:string},...confirmation}),
   {permission:'expenses.read',definition:{name:'list_expenses',description:'Geplante und gebuchte Ausgaben aller Töpfe mit IDs und Revision lesen. Belegverweise nur mit Belegrecht.',
     inputSchema:schema(),annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}},
   mutation('plan','plan_expense','Ausgabe im Monat JJJJ-MM einplanen, ohne Saldoänderung.',
@@ -79,9 +81,9 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
     const {actor,client}=user;
     const permissions=await grants(actor,project,client);
     if (!permissions.length) return response({},403);
-    const allowed=tools.filter(tool=>permissions.includes(tool.permission));
+    const allowed=tools.filter(tool=>permissions.includes(tool.permission) && (tool.action!=='copyStatement'||['plans.create','expenses.read','statements.read'].every(s=>permissions.includes(s))));
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
-    const server=new Server({name:'finanzwerkstatt',version:'0.4.0'},{capabilities:{tools:{}}});
+    const server=new Server({name:'finanzwerkstatt',version:'0.5.0'},{capabilities:{tools:{}}});
     server.setRequestHandler(ListToolsRequestSchema,()=>({tools:allowed.map(t=>t.definition)}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
       const tool=allowed.find(t=>t.definition.name===params.name);

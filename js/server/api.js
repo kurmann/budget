@@ -59,7 +59,7 @@ export async function api(request, { authenticate, db, storage }) {
     requireThat(condition, 'if_match_required', 428);
     const { input, receipt } = await parse(request,resource==='plans'?'plan':'expense');
     if(resource!=='plans') {
-      const target=input?.action==='budgetItem'?'budget':['statement','archive'].includes(input?.action)?'statements':'expenses';
+      const target=input?.action==='budgetItem'?'budget':['statement','copyStatement','archive'].includes(input?.action)?'statements':'expenses';
       requireThat(resource===target,'wrong_resource');
     }
     const result = await service[resource==='plans'?'plan':'expense'](input, { expected: Number(condition[1]),

@@ -146,8 +146,17 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   const groups=(await invoke(manager,'list_statements',{})).structuredContent.statements;
   assert.equal(groups[0].cost,500);
   assert.equal(groups[0].outstanding,null);
-  assert.equal((await invoke(manager,'set_pot_archived',{id:args.pot,archived:true,confirm:true,...writeArgs(11)})).structuredContent.revision,12);
   assert.equal((await invoke(manager,'list_expenses',{})).isError,true);
+  assert.ok(!(await manager.listTools()).tools.some(t=>t.name==='copy_statement_to_plan'));
+  const copier=await connect(await getToken(true,['expenses.read','statements.read','statements.write']));
+  const request={id:groups[0].id,title:'Neue Reise',month:'2028-01',selected:['journal/'+direct.structuredContent.id],confirm:true,...writeArgs(11)};
+  const copied=await invoke(copier,'copy_statement_to_plan',request);
+  assert.equal(copied.structuredContent.revision,12);
+  assert.equal((await invoke(copier,'copy_statement_to_plan',request)).structuredContent.id,copied.structuredContent.id);
+  const after=(await invoke(copier,'list_statements',{})).structuredContent.statements;
+  assert.equal(after[1].planned,500);
+  assert.equal(after[1].cost,0);
+  assert.equal((await invoke(copier,'set_pot_archived',{id:args.pot,archived:true,confirm:true,...writeArgs(12)})).structuredContent.revision,13);
   const expired=await getToken(true);
   await sql.exec("update budget_files.chat_sessions set valid_until=now()-interval '1 second'");
   assert.equal((await send('',{},{authorization:expired})).status,401);

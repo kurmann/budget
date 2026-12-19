@@ -72,3 +72,11 @@ Unter /api/v1/projects/{project} akzeptieren /budget und /statements GET und POS
 | statements | statements.write | set_pot_archived | archive mit id und archived. Saldo und Pläne vorher prüfen |
 
 entries ersetzt die vollständige Auswahl der Buchungen desselben Topfs. Nur tatsächliche Kosten und Kostenanteile zuordnen. Einzahlungen, Vorschüsse und Rückführungen getrennt erfassen. target null übernimmt die Nettokosten. returned null bedeutet ungeklärt. Der Finanzierungsstand ist eine manuelle Angabe. Die Werkzeuge geben keine Originaldateien aus. Alte Freigaben behalten ihren Umfang.
+
+## Abrechnungen ab API 1.3 und MCP 0.5
+
+GET /api/v1/projects/{project}/statements und list_statements liefern parent, entries, plans, documents, cost und planned. Die ID-Listen enthalten direkte Zuordnungen. Kosten und geplante Nettobeträge enthalten die Unterabrechnungen bereits. Finanzierung gilt jeweils für die einzelne Abrechnung. Beträge stehen in Rappen. Dokument-IDs geben keinen Zugriff auf Inhalte.
+
+POST auf dieselbe Ressource mit action statement oder save_statement aktualisiert entries vollständig. Optionale Listen plans und documents ersetzen die entsprechende direkte Zuordnung. Weglassen erhält sie. parent ist die übergeordnete ID im selben Topf, null löst die Verbindung. Zyklen werden abgelehnt. Vor dem Umhängen bereits zugeordnete Positionen aus ihrer bisherigen Abrechnung lösen.
+
+Für action copyStatement oder copy_statement_to_plan sind id der Quelle, title, month (JJJJ-MM), selected (Liste von journal/ID oder plan/ID) und confirm=true erforderlich. Es gelten die normalen Revisions- und Wiederholungsregeln sowie CHF. Die Freigabe benötigt statements.read, statements.write, expenses.read und plans.create. Nur ausgewählte Ausgaben des Teilbaums übernehmen. Die neue Abrechnung enthält offene Planungen ohne Anhänge, Finanzierungswerte und Zahlungsdaten.

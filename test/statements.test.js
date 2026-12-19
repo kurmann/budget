@@ -59,3 +59,57 @@ test('Dateidienst akzeptiert die neue Abrechnung und prüft jedes Original',asyn
   blobs.set(hash,new Uint8Array([4,3]));
   await assert.rejects(commit(),/Prüfsumme/);
 });
+
+import {family,owner,copyAsPlan} from '../js/core/statements.js';
+import {journalFromPlan} from '../js/core/pots.js';
+
+function trip(){
+  const doc=emptyDoc();
+  doc.pots.push({id:'pot',name:'Reisen',monthlyDeposit:0,goal:null,note:''});
+  const t={id:'trip',pot:'pot',title:'Reise 2025',text:'',source:'',kind:'note',
+    funding:{target:null,saved:400,advanced:100,returned:null,closed:true,hidden:true}};
+  doc.texts.push(t,{...t,id:'hotel',title:'Hotel',statement:'trip'},
+    {id:'note',pot:'pot',title:'Schätzung',text:'Details',source:'Auswertung «Reise-2025»',kind:'note'});
+  doc.journal.push({id:'room',pot:'pot',date:'2025-01-01',statement:'hotel',what:'Zimmer',area:'Hotel',out:500,in:0,note:'',attachments:[]},
+    {id:'other',pot:'pot',date:'2025-01-01',what:'Fremdposten',area:'',out:100,in:0,note:'',attachments:[]});
+  return doc;
+}
+
+test('Unterabrechnungen zählen einmal und bleiben beim Kopieren und Bezahlen erhalten',async()=>{
+  const doc=trip();
+  const before=structuredClone(doc.journal);
+  let n=0;
+  const id=copyAsPlan(doc,'trip','Neue Reise','2027-05',['journal/room'],()=>'new'+(++n));
+  assert.deepEqual(doc.journal,before);
+  assert.equal(doc.plan.length,1);
+  assert.equal(doc.plan[0].open,true);
+  assert.equal(doc.plan[0].attachments,undefined);
+  const copy=(await readCassette(await writeCassette(doc))).doc;
+  const group=copy.texts.find(t=>t.id===id);
+  assert.equal(family(copy,id).size,2);
+  const g=statement(copy,group);
+  assert.deepEqual([g.cost,g.planned,g.saved,g.advanced,g.closed],[0,500,0,0,false]);
+  copy.journal.push({id:'paid',...journalFromPlan(copy.plan.pop(),'2027-05-03')});
+  assert.equal(statement(copy,group).cost,500);
+  assert.equal(statement(copy,group).planned,0);
+  assert.deepEqual(validateDoc(copy),[]);
+  assert.throws(()=>copyAsPlan(doc,'trip','Test','2027-01',['journal/other'],()=>''));
+});
+
+test('Einzeldruck trennt Topf und Reise, eindeutige Quellen bleiben lösbar',()=>{
+  const doc=trip();
+  const note=doc.texts.at(-1);
+  assert.equal(owner(doc,note),'trip');
+  const html=discussion(doc,{scope:'statement/trip',mode:'index',date:'2026-01-01'});
+  assert.match(html,/Zimmer/);
+  assert.match(html,/Schätzung/);
+  assert.doesNotMatch(html,/Fremdposten|Saldo bis Periodenende/);
+  note.statement=null;
+  assert.equal(period(doc,'statement/trip').texts.length,2);
+  doc.texts[0].statement='hotel';
+  assert.match(validateDoc(doc).join(),/Zirkel/);
+  delete doc.texts[0].statement;
+  doc.pots.push({...doc.pots[0],id:'other-pot'});
+  doc.texts[1].pot='other-pot';
+  assert.match(validateDoc(doc).join(),/zuordnung/i);
+});

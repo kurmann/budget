@@ -109,9 +109,17 @@ export function validateDoc(doc) {
       if (entry.pot !== '' && !potIds.has(entry.pot)) errors.push(`${table}.jsonl Zeile ${index + 1}: Topf «${entry.pot}» gibt es nicht`);
     });
   }
-  for (const row of doc.journal) {
+  const groups = new Map(doc.texts.filter(t=>t.funding).map(t=>[t.id,t]));
+  for (const group of groups.values()) {
+    const seen = new Set();
+    for (let t=group;t;t=groups.get(t.statement)) {
+      if (seen.has(t.id)) {errors.push('Zirkel in den Abrechnungen.'); break;}
+      seen.add(t.id);
+    }
+  }
+  for (const row of [...doc.journal,...doc.plan,...doc.texts]) {
     if (row.statement && !doc.texts.some(t => t.id === row.statement && t.funding && t.pot === row.pot))
-      errors.push('Ungültige Abrechnung im Journal.');
+      errors.push('Ungültige Abrechnungszuordnung.');
   }
   for (const item of doc.texts) {
     if (item.funding && (!item.pot || item.funding.returned > item.funding.advanced))

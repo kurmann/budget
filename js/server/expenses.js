@@ -1,4 +1,5 @@
 import {sha256Hex, writeCassette} from '../core/cassette.js';
+import {copyAsPlan,family,owner} from '../core/statements.js';
 import {canonical} from '../core/model.js';
 import {journalFromPlan,RECONCILE_AREA,DEPOSIT_AREA} from '../core/pots.js';
 import {materialize,uploadRevision} from '../core/file-revision.js';
@@ -19,7 +20,7 @@ const actions={
 };
 export function permission(action) {
   if(action==='budgetItem') return 'budget.write';
-  if(action==='statement'||action==='archive') return 'statements.write';
+  if(action==='copyStatement'||action==='statement'||action==='archive') return 'statements.write';
   requireThat(Object.hasOwn(actions,action));
   if (action==='plan') return 'plans.create';
   if (action==='delete') return 'expenses.delete';
@@ -42,7 +43,7 @@ export async function receiptRef({name,bytes}) {
 
 export function listExpenses(doc,permissions) {
   return ['planned','booked'].flatMap(kind=>doc[table(kind)].filter(expense).map(p=>({
-    kind,id:p.id,pot:p.pot,what:p.what,amountMinor:p.out,area:p.area??'',note:p.note,
+    kind,id:p.id,statement:p.statement??null,pot:p.pot,what:p.what,amountMinor:p.out,area:p.area??'',note:p.note,
     ...(kind==='planned'?{month:p.month,open:p.open}:{date:p.date}),
     receipts:p.attachments?.length??0,
     ...(permissions.includes('receipts.manage')?{attachments:p.attachments??[]}:{}),
@@ -51,7 +52,7 @@ export function listExpenses(doc,permissions) {
 
 function apply(doc,input,ref,newId) {
   const {action,id}=input;
-  if (['budgetItem','statement','archive'].includes(action)) {
+  if (['budgetItem','statement','copyStatement','archive'].includes(action)) {
     requireThat(!ref && input.currency==='CHF' && doc.currency==='CHF' && input.confirm===true);
     const allowed=(...keys)=>requireThat(Object.keys(input).every(k=>['action','id','currency','confirm',...keys].includes(k)));
     const money=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000000;
@@ -73,7 +74,16 @@ function apply(doc,input,ref,newId) {
       pot.archived=input.archived;
       return {id,archived:pot.archived};
     }
-    allowed('title','pot','target','saved','advanced','returned','closed','hidden','entries');
+    if(action==='copyStatement') {
+      allowed('title','month','selected');
+      const src=doc.texts.find(t=>t.funding && t.id===id);
+      requireThat(src && doc.pots.some(p=>p.id===src.pot&&!p.archived) && text(input.title,160)
+        && Array.isArray(input.selected) && typeof input.month==='string');
+      let n=0;
+      try {return {id:copyAsPlan(doc,id,input.title,input.month,input.selected,()=>newId+'-'+(++n))};}
+      catch {requireThat(false);}
+    }
+    allowed('parent','plans','documents','title','pot','target','saved','advanced','returned','closed','hidden','entries');
     const {title,pot,target,saved,advanced,returned,closed,hidden,entries}=input;
     const item=doc.texts.find(t=>t.id===id && t.funding && t.pot===pot);
     requireThat((id===undefined||item) && doc.pots.some(p=>p.id===pot&&!p.archived));
@@ -82,6 +92,28 @@ function apply(doc,input,ref,newId) {
     requireThat(Array.isArray(entries)&&new Set(entries).size===entries.length
       && entries.every(key=>doc.journal.some(r=>r.id===key&&r.pot===pot&&(!r.statement||r.statement===id))));
     const row=item??{id:newId,kind:'note',text:'',source:'',pot};
+    if(input.parent!==undefined) {
+      if(input.parent===null) delete row.statement;
+      else {
+        requireThat(doc.texts.some(t=>t.id===input.parent&&t.pot===pot&&t.funding)
+          && !family(doc,row.id).has(input.parent));
+        row.statement=input.parent;
+      }
+    }
+    for(const [keys,table] of [[input.plans,'plan'],[input.documents,'texts']]) {
+      if(keys===undefined) continue;
+      requireThat(Array.isArray(keys)&&new Set(keys).size===keys.length);
+      const choices=doc[table].filter(r=>r.pot===pot&&!r.funding&&!r.deposit);
+      const link=r=>table==='texts'?owner(doc,r):r.statement;
+      requireThat(keys.every(k=>choices.some(r=>r.id===k&&(!link(r)||link(r)===row.id))));
+      for(const r of choices) {
+        if(keys.includes(r.id)) r.statement=row.id;
+        else if(link(r)===row.id) {
+          if(table==='texts') r.statement=null;
+          else delete r.statement;
+        }
+      }
+    }
     row.title=title.trim();
     row.funding={target,saved,advanced,returned,closed,hidden};
     if(!item) doc.texts.push(row);
@@ -154,6 +186,10 @@ export async function mutate({ctx,files,call,read},input,{expected,key,receipt})
   requireThat(input && typeof input.action==='string');
   const scope=permission(input.action);
   checkAccess(ctx,scope);
+  if(input.action==='copyStatement') {
+    checkAccess(ctx,'expenses.read');
+    checkAccess(ctx,'plans.create');
+  }
   if(scope==='budget.write') checkAccess(ctx,'budget.read');
   else if(scope==='statements.write') checkAccess(ctx,'statements.read');
   else if (scope!=='plans.create') checkAccess(ctx,'expenses.read');

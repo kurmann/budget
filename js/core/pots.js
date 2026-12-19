@@ -138,6 +138,7 @@ export function journalFromPlan(planEntry, date) {
     note: planEntry.note,
     attachments: (planEntry.attachments ?? []).map((attachment) => ({ ...attachment })),
   };
+  if (planEntry.statement) entry.statement=planEntry.statement;
   if (planEntry.dates?.length) entry.dates = planEntry.dates.map((item) => ({ ...item }));
   return entry;
 }

@@ -120,6 +120,7 @@ export const SCHEMA = {
       {
         id: { ...id, description: 'Feste Kennung des Eintrags.' },
         pot: { ...id, description: 'Kennung des Topfs.' },
+        statement: id,
         month: { type: 'string', pattern: '^\\d{4}-\\d{2}$', description: 'Geplanter Monat, JJJJ-MM.' },
         what: { ...text, description: 'Was geplant ist.' },
         in: { ...amount, description: 'Erwarteter Eingang in Rappen, 0 wenn keiner.' },
@@ -131,7 +132,7 @@ export const SCHEMA = {
         dates: datesProperty('Weitere Daten zum Eintrag (etwa Angebot gültig bis); fehlt, wenn es keine gibt.'),
         attachments: attachmentsProperty('Belege zum Eintrag (etwa Offerte); fehlt, wenn es keine gibt. Die Datei liegt unter data/attachments/<sha256>.<ext>.'),
       },
-      ['area', 'dates', 'attachments'],
+      ['area', 'dates', 'attachments','statement'],
     ),
     wishes: record('Ein Wunsch ohne Termin, eine Zeile in data/wishes.jsonl.', {
       id: { ...id, description: 'Feste Kennung des Wunschs.' },
@@ -155,12 +156,13 @@ export const SCHEMA = {
       title: { ...text, description: 'Überschrift, darf leer sein.' },
       text: { ...text, description: 'Der Text. Absätze sind durch eine Leerzeile getrennt.' },
       attachments: attachmentsProperty('Dokumente und Belege zum Text oder zur Abrechnung.'),
+      statement: {...id,type:['string','null']},
       funding: record('Abrechnung in Rappen, unabhängig vom Journal.', {
         target: {type:['integer','null'],minimum:0}, saved:amount, advanced:amount,
         returned:{type:['integer','null'],minimum:0}, closed:{type:'boolean'}, hidden:{type:'boolean'}
       }),
       source: { ...text, description: 'Quelle oder Urheber, vor allem bei einem Zitat; darf leer sein.' },
-    }, ['attachments','funding']),
+    }, ['attachments','funding','statement']),
   },
 };
 
@@ -173,7 +175,7 @@ export const OPTIONAL_TABLES = ['texts'];
 /** Keys that are left out of a line while they are empty, so that data without them keeps its bytes. */
 export const OMIT_WHEN_EMPTY = {
   journal: ['origin', 'dates', 'statement'],
-  plan: ['area', 'dates', 'attachments'],
+  plan: ['area', 'dates', 'attachments','statement'],
   wishes: ['area', 'dates', 'attachments'],
 };
 
