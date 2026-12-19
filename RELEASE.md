@@ -1,4 +1,4 @@
-# Finanzwerkstatt Web 0.8.0 und Mac 0.7.0 · 19. Dezember 2026
+# Finanzwerkstatt Web 0.8.1 und Mac 0.7.0 · 19. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
@@ -16,7 +16,7 @@ In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte f�
 
 ## Ausgaben
 
-- Cloudflare Pages liefert die private Web-Oberfläche aus dem konfigurierten Produktionszweig aus. Bei einer alten Anzeige alle Tabs der Finanzwerkstatt schliessen und die Seite erneut öffnen.
+- Cloudflare Pages liefert die private Web-Oberfläche aus dem konfigurierten Produktionszweig aus. Oben rechts steht die geladene Webversion. Sobald eine neue Ausgabe bereit ist, erscheint eine Schaltfläche zum Neuladen. Bei älteren gespeicherten Ausgaben nach dem Abgleich [Aktualisierung öffnen](https://finanzen.kurmann.swiss/aktuell).
 - GitHub Pages liefert weiterhin die lokale Dateiausgabe. Dort bleiben die Kassetten auf dem eigenen Gerät.
 - Die Mac-Ausgabe enthält die eingebaute Web-Oberfläche und die lesende Kommandozeile. Die signierte App mit der konkreten Projektkonfiguration bleibt im privaten Apphouse.
 - Die [Fach-API und der MCP-Adapter](docs/finanz-api.md) teilen sich dieselbe Fachlogik. ChatGPT-Werkzeugliste aktualisieren, benötigte Rechte und «Zugang … automatisch verlängern» beim erneuten Verbinden bestätigen. Bestehende Kurzfreigaben bleiben unverändert. Widerruf unter Haushalt und Konto oder /connect.
@@ -26,7 +26,7 @@ In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte f�
 | Komponente | Version | Vertrag |
 | --- | --- | --- |
 | Mac | 0.7.0 (4) | vollständige lokale Kassette, auch offline |
-| Web | 0.8.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
+| Web | 0.8.1 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
 | API | 1.3.0 | /api/v1, additive Änderungen |
 | MCP | 0.5.0 | /mcp, plan_purchase bleibt verfügbar |
 | Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, neue optionale Felder erfordern einen aktuellen Client |

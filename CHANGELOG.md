@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Web 0.8.1 - 2026-12-19
+
+### Behoben
+
+- Neuladen prüft die Startseite online. Bei Netzausfall bleibt die gespeicherte Oberfläche verfügbar. Versionsangaben an Modul- und CSS-Adressen werden respektiert.
+- Die Webversion steht oben rechts. Eine neue Ausgabe lässt sich nach dem Abgleich laden. Offene Eingaben bleiben bis zum bewussten Wechsel erhalten.
+
 ## Web 0.8.0 - 2026-12-19
 
 ### Hinzugefügt

@@ -1,28 +1,28 @@
-import { annex } from './core/annex.js?v=0.8.0';
-import { statement, period, family, owner, rootOf, copyAsPlan } from './core/statements.js?v=0.8.0';
-import { verifiedBlob } from './core/file-revision.js?v=0.8.0';
-import { canOpen, openAttachment } from './core/attachment.js?v=0.8.0';
-import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.8.0';
+import { annex } from './core/annex.js?v=0.8.1';
+import { statement, period, family, owner, rootOf, copyAsPlan } from './core/statements.js?v=0.8.1';
+import { verifiedBlob } from './core/file-revision.js?v=0.8.1';
+import { canOpen, openAttachment } from './core/attachment.js?v=0.8.1';
+import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.8.1';
 // The working surface. All arithmetic and the file format live in js/core/ (no DOM there).
 // The local edition stores settings and optional drafts. The authenticated browser workspace persists verified project files.
 
-import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.8.0';
-import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.8.0';
-import { budgetCsv, journalCsv } from './core/csv.js?v=0.8.0';
-import { datesToText, parseDates } from './core/dates.js?v=0.8.0';
-import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.8.0';
-import { buildExample } from './core/example.js?v=0.8.0';
-import { ATTACHMENT_TABLES, referencedAttachments, canonical, emptyDoc, newId } from './core/model.js?v=0.8.0';
-import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.8.0';
+import { RHYTHMS, RHYTHM_LABELS, groupNames, summarize } from './core/budget.js?v=0.8.1';
+import { CassetteError, EXTENSION, LEGACY_EXTENSIONS, readCassette, sha256Hex, writeCassette } from './core/cassette.js?v=0.8.1';
+import { budgetCsv, journalCsv } from './core/csv.js?v=0.8.1';
+import { datesToText, parseDates } from './core/dates.js?v=0.8.1';
+import { createDraftStore, idbBackend, makeDraft, openDraft } from './core/draft.js?v=0.8.1';
+import { buildExample } from './core/example.js?v=0.8.1';
+import { ATTACHMENT_TABLES, referencedAttachments, canonical, emptyDoc, newId } from './core/model.js?v=0.8.1';
+import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.8.1';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
-} from './core/pots.js?v=0.8.0';
-import { TEXT_KINDS, esc, goalText, discussion, textBlock } from './core/report.js?v=0.8.0';
-import { openHousehold, importHousehold } from './core/household.js?v=0.8.0';
-import { nativeBackend, nativeExport } from './core/native-store.js?v=0.8.0';
-import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.8.0';
-import { VERSION, VERSION_LABEL } from './core/version.js?v=0.8.0';
+} from './core/pots.js?v=0.8.1';
+import { TEXT_KINDS, esc, goalText, discussion, textBlock } from './core/report.js?v=0.8.1';
+import { openHousehold, importHousehold } from './core/household.js?v=0.8.1';
+import { nativeBackend, nativeExport } from './core/native-store.js?v=0.8.1';
+import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.8.1';
+import { VERSION, VERSION_LABEL } from './core/version.js?v=0.8.1';
 
 const PICKER_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION, ...LEGACY_EXTENSIONS] } }];
 const SAVE_TYPES = [{ description: 'Budgetkassette', accept: { 'application/x-budget': [EXTENSION] } }];
@@ -2098,6 +2098,10 @@ $('#app-version').textContent = VERSION_LABEL;
 if (web) {
   document.body.classList.add('web');
   for (const button of document.querySelectorAll('.bar-actions button:not(#sync-button)')) button.hidden = true;
+  const version=$('#app-version');
+  version.textContent='v'+VERSION;
+  version.title='Aktuell geladene Webversion';
+  $('.bar-actions').prepend(version);
   $('#sync-button').textContent = 'Haushalt und Konto';
   $('#save-state').setAttribute('role', 'status');
   $('#sync-footer').textContent = 'Finanzwerkstatt · Privater Haushalt';
@@ -2158,5 +2162,38 @@ if (web) {
 globalThis.budgetCanClose = () => !state.dirty && !workingSaving;
 
 if ($('meta[name="budget-offline-shell"]') && 'serviceWorker' in navigator && ['https:', 'http:'].includes(location.protocol)) {
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.error('Offline-Oberfläche nicht eingerichtet:', error));
+  const workers=navigator.serviceWorker;
+  if(web){
+    const ask=()=>workers.controller?.postMessage('shell-version');
+    const button=document.createElement('button');
+    button.type='button';
+    button.hidden=true;
+    $('#app-version').after(button);
+    button.onclick=()=>{
+      if(dialog.open) return;
+      if(state.dirty || workingSaving || workingError || state.syncRecord?.operation)
+        return showMessage('Bitte zuerst abgleichen',['Sobald die Änderungen synchronisiert sind, kannst du die neue Version laden.']);
+      location.reload();
+    };
+    workers.addEventListener('message',event=>{
+      const next=event.data?.shellVersion;
+      if(event.source!==workers.controller || typeof next!=='string' || !/^\d+\.\d+\.\d+$/.test(next)) return;
+      button.textContent='v'+next+' laden';
+      button.hidden=next===VERSION;
+    });
+    workers.addEventListener('controllerchange',ask);
+    workers.ready.then(registration=>{
+      ask();
+      let checked=Date.now();
+      function check(){
+        if(document.hidden || !navigator.onLine || Date.now()-checked<60000) return;
+        checked=Date.now();
+        registration.update().catch(()=>{});
+      }
+      document.addEventListener('visibilitychange',check);
+      window.addEventListener('focus',check);
+      setInterval(check,300000);
+    });
+  }
+  workers.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.error('Offline-Oberfläche nicht eingerichtet:', error));
 }

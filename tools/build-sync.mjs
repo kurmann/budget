@@ -1,6 +1,7 @@
 // Prepare a static, optionally sync-enabled build without changing the offline source page.
 import { cp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 
+import { VERSION } from '../js/core/version.js';
 import { createHash } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
@@ -47,6 +48,7 @@ html = html.replace("base-uri 'none';", "base-uri 'none'; worker-src 'self';")
 await writeFile(new URL('index.html', output), html);
 
 if (endpoint) {
+  for(const name of ['aktuell.html','aktuell.js']) await cp(new URL('server/'+name,root),new URL(name,output));
   const {authorizationServer}=await import('../server/metadata.js');
   const {ORIGIN}=await import('../js/core/passkeys.js');
   const metadata=authorizationServer(ORIGIN+'/mcp');
@@ -88,17 +90,43 @@ for (const path of assets.sort()) digest.update(await readFile(new URL(path, out
 const cache = `budget-shell-root-${digest.digest('hex').slice(0, 20)}`;
 await writeFile(new URL('sw.js', output), `const CACHE = ${JSON.stringify(cache)};
 const ASSETS = ${JSON.stringify(assets)};
+const VERSION = ${JSON.stringify(VERSION)};
 // Pages redirects /index.html to /. A redirected response cannot satisfy a navigation.
 const urls = ASSETS.map(path => new URL(path === 'index.html' ? './' : path, self.registration.scope).href);
-self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(urls))));
-self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('budget-shell-') && key !== CACHE).map(key => caches.delete(key))))));
+self.addEventListener('install', event => event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(urls.map(url=>new Request(url,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', event => event.waitUntil((async()=>{
+  await self.clients.claim();
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(k=>k.startsWith('budget-shell-root-') && k!==CACHE).map(k=>caches.delete(k)));
+})()));
+self.addEventListener('message', event=>{
+  if(event.data==='shell-version') event.source?.postMessage({shellVersion:VERSION});
+});
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (event.request.mode === 'navigate' && url.pathname !== '/' && url.pathname !== '/index.html') return;
-  url.search = ''; url.hash = '';
-  const target = event.request.mode === 'navigate' ? self.registration.scope : url.href;
-  if (!urls.includes(target)) return;
-  event.respondWith(caches.open(CACHE).then(cache => cache.match(target)).then(response => response || fetch(event.request)));
+  const request=event.request;
+  const url=new URL(request.url);
+  if(request.method!=='GET'||url.origin!==location.origin) return;
+  const scope=self.registration.scope;
+  const path=url.origin+url.pathname;
+  const navigation=request.mode==='navigate';
+  if(navigation && path!==scope && path!==new URL('index.html',scope).href) return;
+  const target=navigation?scope:path;
+  if(!urls.includes(target)) return;
+  // Never answer another release's module request with this build's bytes.
+  if(url.searchParams.has('v') && url.searchParams.get('v')!==VERSION) return;
+  event.respondWith((async()=>{
+    const cached=async()=> (await caches.open(CACHE)).match(target);
+    if(!navigation) return (await cached()) || fetch(request);
+    try { return await fetch(request,{cache:'no-store'}); }
+    catch(error) {
+      const fallback=await cached();
+      if(fallback) return fallback;
+      throw error;
+    }
+  })());
 });
 `);

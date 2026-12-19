@@ -260,7 +260,9 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   :is(.mac,.web) button.danger:not(:disabled) { color: var(--red); }
   :is(.mac,.web) button:disabled { opacity: .55; }
   :is(.mac,.web) button:active:not(:disabled) { filter: brightness(.89); }
-  .mac .bar-actions, .mac .app-name, :is(.mac,.web) .app-version { display: none; }
+  .mac .bar-actions, .mac .app-name, .mac .app-version { display: none; }
+  .web .bar-actions { align-items:center; margin-left:auto; justify-content:flex-end }
+  .web .app-version { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; margin-right:.3rem }
   :is(.mac,.web) .bar { position: static; border: none; padding: 12px var(--gutter) 6px; }
   :is(.mac,.web) .bar-title { flex: 1; justify-content: space-between; align-items: center; }
   :is(.mac,.web) .doc-title { font-size: 19px; font-weight: 600; text-decoration: none; }

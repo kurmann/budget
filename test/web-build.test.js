@@ -17,9 +17,24 @@ test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeic
   const scope='https://example.pages.dev/';
   const events={};
   const cache=new Set();
+  let online=true,activated=false,claimed=false;
+  const removed=[];
+  const version=JSON.parse(await readFile(join(dir,'dist/components.json'),'utf8')).web;
+  const html=await readFile(join(dir,'dist/index.html'),'utf8');
+  assert.ok(html.includes('js/app.js?v='+version));
+  assert.ok((await readFile(join(dir,'dist/aktuell.html'),'utf8')).includes('/aktuell.js'));
   runInNewContext(await readFile(join(dir,'dist/sw.js'),'utf8'),{
-    URL, location:new URL(scope), self:{registration:{scope}, location:new URL(scope),addEventListener:(name,fn)=>{events[name]=fn;}},
-    caches:{open:async()=>({addAll:urls=>urls.forEach(url=>cache.add(url)),match:url=>cache.has(url)?url:null})},
+    URL,Request,fetch:async(req,options)=>{
+      assert.equal(options.cache,'no-store');
+      if(!online) throw Error('offline');
+      return 'aktuell';
+    },location:new URL(scope),self:{
+      skipWaiting:async()=>{activated=true;},clients:{claim:async()=>{claimed=true;}},registration:{scope}, location:new URL(scope),addEventListener:(name,fn)=>{events[name]=fn;}},
+    caches:{keys:async()=>['budget-shell-root-old','external'],delete:async key=>removed.push(key),
+      open:async()=>({addAll:urls=>urls.forEach(req=>{
+        assert.equal(req.cache,'reload');
+        cache.add(req.url);
+      }),match:url=>cache.has(url)?url:null})},
   });
   const meta=JSON.parse(await readFile(join(dir,'dist/.well-known/oauth-authorization-server'),'utf8'));
   assert.equal(meta.issuer,'https://finanzen.kurmann.swiss');
@@ -37,7 +52,20 @@ test('Pages offline: Startseite direkt ohne umgeleitete index.html zwischenspeic
   assert.ok(cache.has(scope)); assert.ok(cache.has(scope+'icons/favicon.png'));
   assert.ok(!cache.has(scope+'index.html'));
   events.fetch({request:{method:'GET',mode:'navigate',url:scope},respondWith:p=>{task=p;}});
+  assert.equal(await task,'aktuell');
+  assert.ok(activated);
+  events.activate({waitUntil:p=>{task=p;}});
+  await task;
+  assert.ok(claimed);
+  assert.deepEqual(removed,['budget-shell-root-old']);
+  events.message({data:'shell-version',source:{postMessage:m=>assert.equal(m.shellVersion,version)}});
+  for(const path of ['aktuell','aktuell.js','js/app.js?v=9.9.9','css/app.css?v=0.7.1'])
+    events.fetch({request:{method:'GET',url:scope+path},respondWith:()=>assert.fail(path)});
+  online=false;
+  events.fetch({request:{method:'GET',mode:'navigate',url:scope},respondWith:p=>{task=p;}});
   assert.equal(await task,scope);
+  events.fetch({request:{method:'GET',url:scope+'js/app.js?v='+version},respondWith:p=>{task=p;}});
+  assert.equal(await task,scope+'js/app.js');
   events.fetch({request:{method:'GET',url:'https://example.supabase.co/auth/v1/user'},respondWith:()=>assert.fail()});
 });
 
