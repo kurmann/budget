@@ -26,7 +26,18 @@ export function pendingCassette(bytes, revision, operation = crypto.randomUUID()
 export async function exchangeCassette(record, cloud, { pull = true } = {}) {
   if (record?.operation) {
     const result = await uploadRevision(record, cloud);
-    if (result.status === 'conflict') return { status: 'conflict' };
+    if (result.status === 'conflict') {
+      // Two clients may independently post exactly the same due occurrences.
+      // Only converge when every content file (including attachments) matches.
+      const local=await cassetteFiles(record.bytes);
+      if (!local.opened.doc.pots.some(p=>p.series?.length)) return {status:'conflict'};
+      const head=await cloud.read();
+      const payload=d=>d.files.filter(f=>f.path.startsWith('data/'))
+        .map(f=>[f.path,f.sha256,f.size]).sort((a,b)=>a[0].localeCompare(b[0]));
+      if(!head.directory || JSON.stringify(payload(head.directory))!==JSON.stringify(payload(local.directory)))
+        return {status:'conflict'};
+      return {status:'sent',record:{bytes:record.bytes,revision:head.revision,operation:null}};
+    }
     return { status: 'sent', record: { bytes: record.bytes, revision: result.revision, operation: null } };
   }
   if (!pull) return { status: 'unchanged' };

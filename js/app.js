@@ -1,3 +1,4 @@
+import { bookDue, changeSeries, forecastDocument, horizon, occurrences, seriesToday } from './core/series.js?v=0.9.0';
 import { documents, isInventory, isPotFileRow, setPotFiles, splitNote, bookingNote } from './core/documents.js?v=0.9.0';
 import { annex } from './core/annex.js?v=0.9.0';
 import { statement, period, family, owner, rootOf, copyAsPlan } from './core/statements.js?v=0.9.0';
@@ -17,7 +18,7 @@ import { ATTACHMENT_TABLES, referencedAttachments, canonical, emptyDoc, newId } 
 import { formatAmount, parseAmount, toInput } from './core/money.js?v=0.9.0';
 import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
-  monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
+  monthLabel, potBalance, reconcile, yearOverview,
 } from './core/pots.js?v=0.9.0';
 import { TEXT_KINDS, esc, goalText, discussion, textBlock } from './core/report.js?v=0.9.0';
 import { openHousehold, importHousehold } from './core/household.js?v=0.9.0';
@@ -209,7 +210,7 @@ function openForm({ title, fields, submitLabel = 'Übernehmen', onSubmit, onDele
         values[field.name] = element.value.trim();
         if (field.required && !values[field.name]) return fail(`«${field.label}» fehlt.`, field.name);
         if (field.type === 'month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(values[field.name])) return fail(`«${field.label}»: Bitte als JJJJ-MM eingeben, etwa 2027-03.`, field.name);
-        if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(values[field.name])) return fail(`«${field.label}»: Bitte ein Datum wählen.`, field.name);
+        if (field.type === 'date' && (field.required || values[field.name]) && !/^\d{4}-\d{2}-\d{2}$/.test(values[field.name])) return fail(`«${field.label}»: Bitte ein Datum wählen.`, field.name);
       }
     }
     if (openedDoc !== state.doc) return fail('Daten aktualisiert. Bitte Eintrag erneut öffnen.');
@@ -889,8 +890,132 @@ function fundingLine(f) {
 }
 let archiveOpen=false;
 
+const seriesMode = (value='review') => ({
+  name:'mode',label:'Betriebsart',type:'select',value,options:[
+    {value:'review',label:'Zur Bestätigung vorlegen'},
+    {value:'auto',label:'Automatisch ins Journal buchen'}
+  ],hint:'Automatisch bucht auch verpasste Termine beim nächsten Öffnen. Es wird kein Geld überwiesen.'
+});
+function seriesPanel(pot) {
+  const today=seriesToday();
+  const rows=(pot.series??[]).map(r=>{
+    const next=occurrences(r,r.start>horizon(today)?r.start:horizon(today))[0];
+    const rate={day:'Tag',week:'Woche',month:'Monat'};
+    const rhythm=r.unit==='once'?'Einmalig':r.every===1?{day:'Täglich',week:'Wöchentlich',month:'Monatlich'}[r.unit]:
+      'Alle '+r.every+' '+rate[r.unit]+(r.unit==='week'?'n':'e');
+    const finished=!next && (r.until && r.until<today || r.unit==='once' && r.exceptions.some(e=>e.type!=='edit'));
+    const due=next?formatDate(next.date)+' · '+(next.mode==='auto'?'automatisch':next.date<=today?'Bestätigung fällig':'zur Bestätigung'):(finished?'Beendet':'Kein offener Termin in der Vorschau');
+    return `<div class="block-head"><div><b>${esc(r.what)}</b> · ${r.direction==='in'?'Einzahlung':'Ausgabe'}
+      <small>${rhythm} ab ${formatDate(r.start)} ${r.until?'bis '+formatDate(r.until):'bis auf Weiteres'}</small>
+      <small>${due}${next?' · CHF '+formatAmount(next.amountMinor):''}</small></div>
+      <div class="buttons">${next?`<button data-action="occurrence" data-id="${r.id}" data-on="${next.on}">Termin bearbeiten</button>`:''}
+      ${finished?'':`<button data-action="end-series" data-id="${r.id}">Beenden</button>`}</div></div>`;
+  });
+  if (!rows.length && !pot.monthlyDeposit) return '';
+  return `<section class="block"><div class="block-head"><h2>Serienbuchungen</h2>
+    <button data-action="new-series">+ Serie</button></div>
+    ${pot.monthlyDeposit?`<p>Bisheriger Monatsvorschlag · CHF ${formatAmount(pot.monthlyDeposit)}
+      <button data-action="new-series" data-legacy="yes">Übernahme prüfen</button></p>`:''}
+    ${rows.join('')}<small>Offene Termine erscheinen in der Vorausplanung bis ${formatDate(horizon(today))}.</small></section>`;
+}
+function saveSeries(input) {
+  const day=seriesToday();
+  change(doc=>{
+    changeSeries(doc,{...input,pot:state.potId},newId(),day);
+    bookDue(doc,day);
+  });
+}
+function seriesForm(legacy) {
+  const pot=find('pots',state.potId);
+  const start=seriesToday();
+  openForm({
+    title:legacy?'Monatsvorschlag übernehmen':'Neue Serienbuchung',
+    intro:legacy?'Bestehende Einzahlungen und Pläne bleiben erhalten. Bereits belegte Monate werden ausgelassen.':'Der erste Termin legt den Wochentag oder Monatstag fest.',
+    fields:[
+      {name:'what',label:'Bezeichnung',type:'text',required:true,value:legacy?'Budget '+pot.name:''},
+      ...legacy?[]:[
+        {name:'direction',label:'Art',type:'select',value:'in',options:[{value:'in',label:'Einzahlung'},{value:'out',label:'Ausgabe'}]},
+        {name:'amountMinor',label:'Betrag in CHF',type:'amount',required:true},
+        {name:'rhythm',label:'Wiederholung',type:'select',value:'week-1',options:[
+          ['once-1','Einmalig'],['week-1','Wöchentlich'],['week-2','Alle zwei Wochen'],['month-1','Monatlich'],
+          ['month-3','Vierteljährlich'],['month-6','Halbjährlich'],['month-12','Jährlich'],['custom','Benutzerdefiniert']
+        ].map(([value,label])=>({value,label}))},
+        {name:'interval',label:'Alle',type:'number',max:365,value:1},
+        {name:'unit',label:'Einheit',type:'select',options:[{value:'day',label:'Tage'},{value:'week',label:'Wochen'},{value:'month',label:'Monate'}]}],
+      {name:'start',label:'Erster Termin',type:'date',value:start,required:true},
+      {name:'until',label:'Letzter Tag (inklusive)',type:'date',hint:'Leer lassen für «bis auf Weiteres».'},
+      seriesMode()
+    ], submitLabel:'Serie anlegen',
+    onSubmit:v=>saveSeries(input(v))
+  });
+  function input(v) {
+    const [unit,every]=legacy?['month',1]:v.rhythm==='custom'?[v.unit,v.interval]:v.rhythm.split('-');
+    return {action:'createSeries',what:v.what.trim(),unit,every:Number(every),direction:legacy?'in':v.direction,
+      amountMinor:legacy?pot.monthlyDeposit:v.amountMinor,start:v.start,until:v.until,mode:v.mode,legacy};
+  }
+  const form=$('form',dialog);
+  const preview=document.createElement('p');
+  preview.className='notice';
+  preview.setAttribute('aria-live','polite');
+  form.querySelector('.dialog-buttons').before(preview);
+  function update() {
+    const v=Object.fromEntries(new FormData(form));
+    if(!legacy) for(const k of ['unit','interval']) form.elements[k].closest('label').style.display=v.rhythm==='custom'?'':'none';
+    try {
+      const doc={...state.doc,pots:[{...pot,series:[...(pot.series??[])]}]};
+      const spec=input({...v,what:v.what||'Vorschau',amountMinor:parseAmount(v.amountMinor||'')});
+      const {omitted}=changeSeries(doc,{...spec,pot:pot.id},'preview',start);
+      const r=doc.pots[0].series.at(-1);
+      const dates=occurrences(r,horizon(spec.start>start?spec.start:start));
+      const due=dates.filter(d=>d.date<=start).length;
+      preview.textContent='CHF '+formatAmount(spec.amountMinor)+' · '+(dates.slice(0,3).map(d=>new Intl.DateTimeFormat('de-CH',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date))+' '+formatDate(d.date)).join(', ')||'Kein Termin im Vorschauzeitraum')+
+        (omitted?' · '+omitted+' Monate bereits belegt':'')+(due?' · '+due+(v.mode==='auto'?' sofort buchen':' zur Bestätigung'):'');
+    } catch { preview.textContent='Für die Vorschau Betrag und Zeitraum prüfen.'; }
+  }
+  form.addEventListener('input',update);
+  update();
+}
+function occurrenceForm(id,on) {
+  const r=find('pots',state.potId).series.find(s=>s.id===id);
+  const day=seriesToday();
+  const o=occurrences(r,r.start>horizon(day)?r.start:horizon(day)).find(t=>t.on===on);
+  if(!o) return;
+  const options=[
+    ['edit','Nur diesen Termin ändern'],['following','Diesen und alle folgenden ändern'],
+    ['all','Alle offenen Termine ändern'],['skip','Diesen Termin auslassen']
+  ];
+  if(o.date<=day) options.unshift(['book','Ins Journal buchen']);
+  openForm({title:r.what, intro:formatDate(o.date)+' · CHF '+formatAmount(o.amountMinor)+' · Gebuchte Beträge bleiben erhalten.',
+    fields:[
+      {name:'scope',label:'Aktion',type:'select',options:options.map(([value,label])=>({value,label}))},
+      {name:'date',label:'Fällig am',type:'date',value:o.date},
+      {name:'amountMinor',label:'Betrag in CHF',type:'amount',value:o.amountMinor}, seriesMode(o.mode)
+    ],onSubmit:({scope,date,amountMinor,mode})=>{
+      const action=scope==='book'?'bookSeries':scope==='skip'?'skipSeries':'updateSeries';
+      saveSeries({action,id,on,...(action!=='updateSeries'?{}:scope==='edit'?{amountMinor,date}:{scope,amountMinor,mode})});
+    }});
+  const form=$('form',dialog);
+  function update() {
+    const scope=form.elements.scope.value;
+    for(const [key,show] of Object.entries({mode:['all','following'].includes(scope),date:scope==='edit',amountMinor:!['book','skip'].includes(scope)})){
+      const el=form.elements[key];
+      el.closest('label').style.display=show?'':'none';
+      if(!show) el.value=key==='date'?o.date:key==='mode'?o.mode:toInput(o.amountMinor);
+    }
+  }
+  form.elements.scope.onchange=update;
+  update();
+}
+function endSeries(id) {
+  const r=find('pots',state.potId).series.find(s=>s.id===id);
+  openForm({title:'Serie beenden',intro:r.what+' · Spätere offene Termine entfallen. Gebuchte Beträge bleiben bestehen.',
+    fields:[{name:'until',type:'date',label:'Letzter Tag (inklusive)',required:true,value:r.until||seriesToday()}],
+    submitLabel:'Serie beenden',onSubmit:({until})=>saveSeries({action:'endSeries',id,until})});
+}
+
+
 function potsView() {
-  const doc = state.doc;
+  const doc = forecastDocument(state.doc,horizon(seriesToday()));
   const visible = doc.pots.filter(p=>archiveOpen || !p.archived);
   const pot = visible.find(p=>p.id===state.potId) ?? visible[0];
   if(pot) state.potId=pot.id;
@@ -950,7 +1075,7 @@ function potsView() {
     } else compact.push({...row,key,count:1});
   }
   const planBody = compact
-    .map((row) => row.key?`<tr><td>${monthLabel(row.month)}</td><td class="what"><button class="link" data-action="open-case" data-id="${row.key}">${esc(find('texts',row.key).title)} · ${row.count} Pos. ›</button></td>${inOut(row)}${amount(row.balance)}</tr>`:`<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${attachmentLinks('plan', row)}</td>
+    .map((row) => row.key?`<tr><td>${monthLabel(row.month)}</td><td class="what"><button class="link" data-action="open-case" data-id="${row.key}">${esc(find('texts',row.key).title)} · ${row.count} Pos. ›</button></td>${inOut(row)}${amount(row.balance)}</tr>`:`<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="${row.seriesId?'occurrence':'edit-plan'}" data-id="${row.seriesId||row.id}" data-on="${row.on||''}"><td class="nowrap">${row.seriesId?formatDate(row.date):monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open && !row.seriesId ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${row.seriesId?'':datesLine(row)}${attachmentLinks('plan', row)}</td>
       ${inOut(row)}${amount(row.balance)}</tr>`)
     .join('');
   const areaBody = areas
@@ -971,14 +1096,14 @@ function potsView() {
         <div class="buttons"><button type="button" data-action="edit-pot" data-id="${pot.id}" title="Name, Einzahlung und Saldoziel ändern, den Topf verschieben oder löschen">Topf bearbeiten</button></div></div>
       ${doc.texts.filter(t => t.pot === pot.id && isPotFileRow(t)).map(t => attachmentLinks('texts',t)).join('')}
       <div class="leads">
-        ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
         ${lead('Saldo laut Journal', balance)}
-        ${lead('Saldoziel erreicht', goalText(doc, pot, today().slice(0, 7)))}
+        ${pot.goal===null?'':lead('Saldoziel erreicht', goalText(doc, pot, today().slice(0, 7)))}
         ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
       </div>
     </section>
     ${notes(pot.id)}
+    ${pot.archived?'':seriesPanel(pot)}
     ${areas.length > 1
       ? `<section class="block">
       <div class="block-head"><h2>Bereiche <small>Ausgaben des Topfs nach Bereich; ein Klick zeigt nur diesen Bereich</small></h2></div>
@@ -989,6 +1114,7 @@ function potsView() {
     <section class="block">
       <div class="block-head"><h2>Journal</h2><div class="buttons">
         <button type="button" data-action="add-journal">+ Buchung</button>
+        <button data-action="new-series">+ Serie</button>
         <button type="button" data-action="reconcile" title="Den tatsächlichen Stand eintragen; die Differenz wird gebucht">Abgleichen</button>
         <button type="button" data-action="csv-journal" data-id="${pot.id}">CSV</button></div></div>
       ${journal.length
@@ -998,11 +1124,11 @@ function potsView() {
     <section class="block">
       <div class="block-head"><h2>Vorausplanung</h2><div class="buttons">
         <button type="button" data-action="add-plan">+ Geplanter Eintrag</button>
-        <button type="button" data-action="suggest-deposits">Einzahlungen vorschlagen</button></div></div>
+        <button type="button" data-action="new-series">+ Serie</button></div></div>
       ${planRows.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Monat</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th></tr></thead>
+        ? `<div class="table-wrap"><table><thead><tr><th>Termin</th><th>Was</th><th class="num col-wide">Ein</th><th class="num col-wide">Aus</th><th class="num col-narrow">Betrag</th><th class="num">Prognose</th></tr></thead>
            <tbody><tr class="start-row"><td>Ausgangslage</td><td>Saldo laut Journal</td><td class="col-wide"></td><td class="col-wide"></td><td class="col-narrow"></td>${amount(forecast.start)}</tr>${planBody}</tbody></table></div>`
-        : `<p class="empty">${filter === null ? 'Nichts geplant. «Einzahlungen vorschlagen» trägt die monatliche Einzahlung für die nächsten Monate ein.' : 'Nichts geplant in diesem Bereich.'}</p>`}
+        : `<p class="empty">${filter === null ? 'Nichts geplant. Mit «+ Serie» erfasst du wiederkehrende Einzahlungen oder Ausgaben.' : 'Nichts geplant in diesem Bereich.'}</p>`}
     </section>
     <section class="block">
       <div class="block-head"><h2>Wunschliste <small>noch ohne Termin</small></h2><div class="buttons"><button type="button" data-action="add-wish">+ Wunsch</button></div></div>
@@ -1026,6 +1152,11 @@ function potsView() {
 function reportView() {
   state.report.date=today();
   const { scope, pageBreak } = state.report;
+  const until=state.report.until || horizon(seriesToday());
+  if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(until) || until.slice(0,4)>Number(seriesToday().slice(0,4))+100) {
+    state.report.until='';
+    return '<section class="block">Für den Bericht bitte ein Enddatum innerhalb der nächsten 100 Jahre wählen. <button data-action="report-reset">Zurück</button></section>';
+  }
   const options = [
     { value: 'all', label: 'Alles: Budget und alle Töpfe' },
     { value: 'budget', label: 'Nur das Budget' },
@@ -1050,9 +1181,9 @@ function reportView() {
         ${state.doc.pots.map((pot) => `<button type="button" data-action="csv-journal" data-id="${pot.id}">Journal ${esc(pot.name)} als CSV</button>`).join('')}
       </div>
       <p class="muted"><small>Das PDF entsteht im Druckdialog des Browsers («Als PDF sichern»). Format A4 hoch; Hintergrundgrafiken braucht es nicht.
-        Zeitraum für Buchungen und ganze Planmonate. Belege zu Wünschen und Texten gelten unabhängig vom Zeitraum.</small></p>
+        Serientermine sind taggenau, ohne Enddatum zwölf Monate voraus. Andere Planungen zählen monatsweise. Belege zu Wünschen und Texten gelten unabhängig vom Zeitraum.</small></p>
     </section>
-    ${discussion(state.doc, state.report)}`;
+    ${discussion(forecastDocument(state.doc,state.report.until||horizon(seriesToday())), state.report)}`;
 }
 
 // The page box carries title and date, so it is built here instead of in the stylesheet.
@@ -1139,7 +1270,19 @@ function render() {
     : problemsBanner() + saveNotice() + (state.view === 'pots' ? potsView() : state.view === 'report' ? reportView() : budgetView());
   window.scrollTo(0, scroll);
   updatePageStyle();
+  if (has) queueMicrotask(postAutomatic);
 }
+
+function postAutomatic() {
+  if (!state.doc || state.problems.length || workingSaving || workingError || dialog.open ||
+      state.syncRecord?.operation || document.hidden || !state.doc.pots.some(p=>p.series?.length)) return;
+  const day=seriesToday();
+  const doc=state.doc;
+  if (doc.pots.some(p=>!p.archived && p.series?.some(r=>occurrences(r,day).some(o=>o.mode==='auto'))))
+    change(d=>bookDue(d,day));
+}
+setInterval(postAutomatic,30000);
+window.addEventListener('focus',postAutomatic);
 
 // ---------------------------------------------------------------- forms for the entries
 
@@ -1227,18 +1370,17 @@ function potForm(id) {
     title: id ? 'Topf ändern' : 'Neuer Topf',
     fields: [
       { name: 'name', label: 'Name', type: 'text', value: entry.name, required: true },
-      { name: 'monthlyDeposit', label: 'Einzahlung pro Monat', type: 'amount', value: entry.monthlyDeposit },
       { name: 'goal', label: 'Saldoziel', type: 'amount', value: entry.goal, nullable: true, hint: 'Leer lassen, wenn der Topf kein Ziel hat.' },
       { name: 'note', label: 'Notiz', type: 'textarea', value: entry.note },
       ...attachmentFields(files),
     ],
     onSubmit: async values => {
       const attachments = await collectAttachments(files, values);
-      const {name, monthlyDeposit, goal, note} = values;
+      const {name, goal, note} = values;
       const pot = id || newId();
       state.potId = pot;
       change(doc => {
-        const data = {name, monthlyDeposit, goal, note};
+        const data = {name, monthlyDeposit:entry.monthlyDeposit??0, goal, note};
         if (id) Object.assign(entry,data);
         else doc.pots.push({id:pot, ...data});
         setPotFiles(doc,pot,attachments,newId);
@@ -1246,7 +1388,7 @@ function potForm(id) {
     },
     extras: id ? moveExtras((dir) => moveWithin('pots', id, dir)) : [],
     deleteLabel: 'Topf löschen',
-    onDelete: id && !used
+    onDelete: id && !entry.series?.length && !used
       ? async () => {
           change((doc) => {
             doc.pots = doc.pots.filter((pot) => pot.id !== id);
@@ -2049,26 +2191,10 @@ const actions = {
   'edit-journal': ({ id }) => journalForm(id),
   'add-plan': () => planForm(null),
   'edit-plan': ({ id }) => planForm(id),
-  'suggest-deposits': () => {
-    const pot = find('pots', state.potId);
-    if (!pot.monthlyDeposit) {
-      showMessage('Keine Einzahlung', ['Dieser Topf hat keine monatliche Einzahlung. Trage sie unter «Topf ändern» ein.']);
-      return;
-    }
-    openForm({
-      title: 'Einzahlungen vorschlagen',
-      intro: `Trägt ab dem laufenden Monat je Monat ${formatAmount(pot.monthlyDeposit)} in die Vorausplanung ein. Monate, in denen die Einzahlung schon geplant oder gebucht ist, bleiben unberührt.`,
-      submitLabel: 'Eintragen',
-      fields: [{ name: 'count', label: 'Wie viele Monate voraus', type: 'number', value: 12, required: true }],
-      onSubmit: ({ count }) => {
-        const months = Math.min(120, Math.max(1, Number.parseInt(count, 10) || 0));
-        const proposals = suggestDeposits(state.doc, pot.id, today().slice(0, 7), months);
-        if (!proposals.length) return 'In diesen Monaten ist die Einzahlung überall schon geplant oder gebucht.';
-        change((doc) => { for (const proposal of proposals) doc.plan.push({ id: newId(), ...proposal }); });
-        return null;
-      },
-    });
-  },
+  'report-reset': ()=>render(),
+  'new-series': ({legacy})=>seriesForm(legacy==='yes'),
+  occurrence: ({id,on})=>occurrenceForm(id,on),
+  'end-series': ({id})=>endSeries(id),
   'add-text': ({ pot }) => textForm(null, pot),
   'edit-text': ({ id }) => textForm(id, find('texts', id).pot),
   reconcile: reconcileForm,
@@ -2112,7 +2238,7 @@ document.addEventListener('click', (event) => {
   const element = event.target.closest('[data-action]');
   if (!element || element.disabled) return;
   const {action}=element.dataset;
-  const locked=['sub-case','copy-case','add-text','edit-text','add-journal','edit-journal','add-plan','edit-plan','reconcile','suggest-deposits','add-wish','edit-wish','statement','edit-pot'];
+  const locked=['sub-case','copy-case','add-text','edit-text','add-journal','edit-journal','add-plan','edit-plan','reconcile','new-series','end-series','occurrence','add-wish','edit-wish','statement','edit-pot'];
   if(locked.includes(action) && find('pots',state.potId)?.archived) {
     showMessage('Archiv',['Zum Bearbeiten bitte den Topf reaktivieren.']);
     return;

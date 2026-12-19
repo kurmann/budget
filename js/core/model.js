@@ -1,5 +1,6 @@
 // The document held in memory, its canonical form and its validation.
 
+import { validateSeries } from './series.js?v=0.9.0';
 import { FORM, OMIT_WHEN_EMPTY, SCHEMA, TABLES, validate } from './schema.js?v=0.9.0';
 import { groupNames } from './budget.js?v=0.9.0';
 
@@ -103,6 +104,7 @@ export function validateDoc(doc) {
     });
   }
   if (errors.length) return errors;
+  try { validateSeries(doc); } catch (error) { errors.push(error.message); }
   const potIds = new Set(pots.map((pot) => pot.id));
   for (const table of ['journal', 'plan', 'wishes', 'texts']) {
     tables[table].forEach((entry, index) => {

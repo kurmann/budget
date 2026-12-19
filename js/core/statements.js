@@ -87,7 +87,7 @@ export function period(doc, scope, from='', until='') {
   const includes = pot => scope === 'all' || (scope === 'budget' ? !pot : pot === scope);
   const inside = date => (!from || date >= from) && (!until || date <= until);
   const journal = doc.journal.filter(row => includes(row.pot) && inside(row.date));
-  const plan = doc.plan.filter(row => includes(row.pot) &&
+  const plan = doc.plan.filter(row => includes(row.pot) && (!row.seriesId || inside(row.date)) &&
     (!from || row.month >= from.slice(0,7)) && (!until || row.month <= until.slice(0,7)));
   const texts = doc.texts.filter(row => includes(row.pot) && !isInventory(row));
   const files = new Map();

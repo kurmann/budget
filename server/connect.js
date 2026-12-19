@@ -25,7 +25,7 @@ if (location.origin!==ORIGIN) {
   $('section').hidden=false;
   $('label').hidden=!scope.includes('plans.create');
   const parent=el=>extraInputs.find(i=>i.value===(
-    el.value.startsWith('budget.')?'budget.read':el.value.startsWith('statements.')?'statements.read':'expenses.read'));
+    el.value.startsWith('series.')?'series.read':el.value.startsWith('budget.')?'budget.read':el.value.startsWith('statements.')?'statements.read':'expenses.read'));
   for (const el of extraInputs) {
     const read=parent(el);
     el.closest('label').hidden=!scope.includes(el.value)||!scope.includes(read.value);

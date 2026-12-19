@@ -91,7 +91,16 @@ export const SCHEMA = {
       },
       note: { ...text, description: 'Notiz, darf leer sein.' },
       archived: {type:'boolean'},
-    }, ['archived']),
+      series: {type:'array',items:record('Terminserie im Topf',{
+        id,what:text,start:text,until:text,direction:{enum:['in','out']},
+        amountMinor:amount,mode:{enum:['review','auto']},unit:{enum:['once','day','week','month']},
+        every:{type:'integer',minimum:1},
+        changes:{type:'array',items:record('Änderung ab Termin',{on:text,mode:text,amountMinor:amount})},
+        exceptions:{type:'array',items:record('Originaltermin und Ausnahme',{
+          on:text,type:{enum:['skip','edit','book']},amountMinor:amount,date:text
+        },['amountMinor','date'])}
+      })},
+    }, ['archived','series']),
     journal: record(
       'Eine Buchung, eine Zeile in data/journal.jsonl. Sortiert nach Topf, dann Datum; am selben Tag gilt die Reihenfolge der Zeilen. Der Saldo steht nicht in den Daten, er wird gerechnet.',
       {

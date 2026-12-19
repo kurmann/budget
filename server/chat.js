@@ -26,13 +26,13 @@ export async function chat(req,deps) {
     requireThat(UUID.test(project) && resource.startsWith('https://'),'not_configured',503);
     const route=new URL(req.url).pathname.replace(/^\/(functions\/v1\/)?budget-mcp(?=\/|$)/,'');
     if (route==='/metadata' && req.method==='GET')
-      return response({resource,authorization_servers:[ORIGIN],scopes_supported:grantsFor(true,255),
+      return response({resource,authorization_servers:[ORIGIN],scopes_supported:grantsFor(true,(1<<extraScopes.length)-1),
         bearer_methods_supported:['header']});
     const origin=req.headers.get('origin');
     if (origin && origin!==ORIGIN) return response({},403);
     if (!route || route==='/') {
       if (req.method!=='POST') return response({},405);
-      const bearer=req.headers.get('authorization')?.match(/^Bearer fw_((?:[0-9a-f]{1,2}\.)?[\w-]{43})$/i);
+      const bearer=req.headers.get('authorization')?.match(/^Bearer fw_((?:[0-9a-f]{1,3}\.)?[\w-]{43})$/i);
       const s=bearer && await session('resolve',{token:await digest(bearer[1])});
       if (!s || s.project!==project) {
         const res=response({error:'unauthorized'},401);
@@ -56,12 +56,12 @@ export async function chat(req,deps) {
       let code=form.get('code');
       if (renewing) {
         requireThat(!form.has('scope'),'invalid_scope',400);
-        code=form.get('refresh_token')?.match(/^fr_([0-9a-f]{1,2}\.[\w-]{43})$/)?.[1];
+        code=form.get('refresh_token')?.match(/^fr_([0-9a-f]{1,3}\.[\w-]{43})$/)?.[1];
       } else {
         requireThat(form.get('grant_type')==='authorization_code' && client===clientFor(redirect)
           && /^[a-zA-Z0-9._~-]{43,128}$/.test(verifier??''),'invalid_grant',400);
       }
-      requireThat(/^(?:[0-9a-f]{1,2}\.)?[\w-]{43}$/.test(code??''),'invalid_grant',400);
+      requireThat(/^(?:[0-9a-f]{1,3}\.)?[\w-]{43}$/.test(code??''),'invalid_grant',400);
       // The stored digest binds the permissions prefix to the original grant.
       const mask=maskOf(code),prefix=mask.toString(16)+'.';
       const token=prefix+random(),next=prefix+random();
@@ -96,7 +96,7 @@ export async function chat(req,deps) {
     const extras=data.extras??[];
     requireThat(Array.isArray(extras) && extras.every(s=>extraScopes.includes(s))
       && extras.every(s=>!['expenses.write','expenses.delete','receipts.manage'].includes(s)||extras.includes('expenses.read'))
-      && ['budget','statements'].every(s=>!extras.includes(s+'.write')||extras.includes(s+'.read')),'invalid_scope',400);
+      && ['budget','statements','series'].every(s=>!extras.includes(s+'.write')||extras.includes(s+'.read')),'invalid_scope',400);
     const mask=extraScopes.reduce((bits,s,i)=>extras.includes(s)?bits|(1<<i):bits,0);
     const code=mask.toString(16)+'.'+random();
     await session('approve',{actor,project,client,redirect,challenge,write,renew:data.renew===true,code:await digest(code)});

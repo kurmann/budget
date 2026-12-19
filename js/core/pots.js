@@ -84,7 +84,7 @@ export function goalStatus(doc, potId, currentMonth) {
     if (lastOfMonth && rows[index].balance >= pot.goal) return { status: 'planned', month: rows[index].month };
   }
 
-  if (pot.monthlyDeposit <= 0) return { status: 'never' };
+  if (pot.series?.length || pot.monthlyDeposit <= 0) return { status: 'never' };
   let month = rows.length && rows[rows.length - 1].month > currentMonth ? rows[rows.length - 1].month : currentMonth;
   let balance = end;
   for (let step = 0; step < 1200; step += 1) {

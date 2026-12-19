@@ -10,6 +10,7 @@ const schema = (properties = {}) => ({ type:'object', properties, required:Objec
 const string = {type:'string'};
 const positive = {type:'integer',minimum:1};
 const tools = [
+  ['series.read','list_series','Serien und offene Termine bis zwölf Monate im Voraus. on bezeichnet den ursprünglichen Termin, date die Fälligkeit.',schema()],
   ['budget.read','get_budget','Gesamtbudget und Einnahmen nach Rhythmus, mit Gruppen und Beträgen in Rappen.',schema()],
   ['statements.read','list_statements','Abrechnungen, Journalreferenzen, Sparlücken und Rückführungen in Rappen lesen.',schema()],
   ['pots.read','list_pots','Töpfe und gebuchte Salden in Rappen mit Projektrevision lesen.',schema()],
@@ -37,7 +38,17 @@ const mutation=(action,name,description,required,optional={},destructive=false)=
 };
 const money={type:'integer',minimum:0};
 const nullable={...money,type:['integer','null']};
+const mode={type:'string',enum:['auto','review']};
+const seriesKey={pot:string,id:string,...confirmation};
+const occurrence={...seriesKey,on:string};
 tools.push(
+  mutation('createSeries','create_series','Serie nach Bestätigung anlegen. start und optional until JJJJ-MM-TT inklusive, every 1–365, week ab Startwochentag. auto bucht bei geöffneter App auch rückwirkend, review nach Bestätigung.',
+    {...amounts,direction:{type:'string',enum:['in','out']},start:string,unit:{type:'string',enum:['once','day','week','month']},every:positive,mode,...confirmation},{until:string},true),
+  mutation('updateSeries','update_series','Originaltermin on angeben. Einzeltermin mit date und Betrag ändern. Für alle offenen (all) oder ab Termin (following) scope, mode und Betrag angeben, date weglassen. Vorher bestätigen.',
+    {...occurrence,amountMinor:positive},{date:string,scope:{type:'string',enum:['all','following']},mode},true),
+  mutation('skipSeries','skip_series_occurrence','Offenen Originaltermin on nach Bestätigung auslassen.',occurrence,{},true),
+  mutation('bookSeries','book_series_occurrence','Fälligen Termin on nach Bestätigung ins Journal buchen.',occurrence,{},true),
+  mutation('endSeries','end_series','Serie nach Bestätigung bis einschliesslich until führen. Spätere offene Termine entfallen. Gebuchte bleiben bestehen.',{...seriesKey,until:string},{},true),
   mutation('budgetItem','save_budget_item','Budgetposten anlegen oder mit id ersetzen und gruppieren. Nur nach Bestätigung.',
     {name:string,group:string,amountMinor:money,rhythm:{type:'string',enum:['week','month','year']},...confirmation},{id:string},true),
   mutation('archive','set_pot_archived','Topf archivieren oder reaktivieren. Zuvor Saldo und offene Planungen nennen und bestätigen lassen.',
@@ -83,7 +94,7 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
     if (!permissions.length) return response({},403);
     const allowed=tools.filter(tool=>permissions.includes(tool.permission) && (tool.action!=='copyStatement'||['plans.create','expenses.read','statements.read'].every(s=>permissions.includes(s))));
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
-    const server=new Server({name:'finanzwerkstatt',version:'0.5.0'},{capabilities:{tools:{}}});
+    const server=new Server({name:'finanzwerkstatt',version:'0.6.0'},{capabilities:{tools:{}}});
     server.setRequestHandler(ListToolsRequestSchema,()=>({tools:allowed.map(t=>t.definition)}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
       const tool=allowed.find(t=>t.definition.name===params.name);
@@ -93,6 +104,7 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
       if (Object.keys(args).some(k=>!Object.hasOwn(tool.definition.inputSchema.properties,k)) || fields.some(k=>!Object.hasOwn(args,k)))
         return reply({error:'invalid_input'},true);
       try {
+        if (params.name==='list_series') return reply(await app.series());
         if (params.name==='get_budget') return reply(await app.budget());
         if (params.name==='list_statements') return reply(await app.statements());
         if (params.name==='list_pots') return reply(await app.pots());

@@ -41,7 +41,7 @@ async function parse(request,field) {
 export async function api(request, { authenticate, db, storage }) {
   try {
     const path = new URL(request.url).pathname;
-    const match = /^\/(?:functions\/v1\/)?(?:budget-api|api)\/v1\/projects\/([^/]+)\/(pots|plans|expenses|budget|statements)$/.exec(path);
+    const match = /^\/(?:functions\/v1\/)?(?:budget-api|api)\/v1\/projects\/([^/]+)\/(pots|plans|expenses|budget|statements|series)$/.exec(path);
     requireThat(match && UUID.test(match[1]), 'not_found', 404);
     const [, project, resource] = match;
     const ctx = await authenticate(request, project);
@@ -59,7 +59,7 @@ export async function api(request, { authenticate, db, storage }) {
     requireThat(condition, 'if_match_required', 428);
     const { input, receipt } = await parse(request,resource==='plans'?'plan':'expense');
     if(resource!=='plans') {
-      const target=input?.action==='budgetItem'?'budget':['statement','copyStatement','archive'].includes(input?.action)?'statements':'expenses';
+      const target=typeof input?.action==='string' && input.action.endsWith('Series')?'series':input?.action==='budgetItem'?'budget':['statement','copyStatement','archive'].includes(input?.action)?'statements':'expenses';
       requireThat(resource===target,'wrong_resource');
     }
     const result = await service[resource==='plans'?'plan':'expense'](input, { expected: Number(condition[1]),

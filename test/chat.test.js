@@ -157,6 +157,16 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   assert.equal(after[1].planned,500);
   assert.equal(after[1].cost,0);
   assert.equal((await invoke(copier,'set_pot_archived',{id:args.pot,archived:true,confirm:true,...writeArgs(12)})).structuredContent.revision,13);
+  assert.equal((await send('/approve',{...params,extras:['series.write']})).status,400);
+  const scheduler=await connect(await getToken(false,['series.read','series.write']));
+  const day=(await invoke(scheduler,'list_series',{})).structuredContent.today;
+  const seriesCreated=await invoke(scheduler,'create_series',{pot:'pot-ferien',start:day,what:'Test',direction:'out',amountMinor:39000,
+    unit:'week',every:1,mode:'review',confirm:true,...writeArgs(13)});
+  assert.equal(seriesCreated.structuredContent.revision,14);
+  const ref={pot:'pot-ferien',id:seriesCreated.structuredContent.id,on:day,confirm:true};
+  const posted=await invoke(scheduler,'book_series_occurrence',{...ref,...writeArgs(14)});
+  assert.equal(posted.structuredContent.revision,15);
+  assert.equal((await invoke(scheduler,'book_series_occurrence',{...ref,...writeArgs(15)})).isError,true);
   const expired=await getToken(true);
   await sql.exec("update budget_files.chat_sessions set valid_until=now()-interval '1 second'");
   assert.equal((await send('',{},{authorization:expired})).status,401);

@@ -5,7 +5,9 @@ import {journalFromPlan,RECONCILE_AREA,DEPOSIT_AREA} from '../core/pots.js';
 import {materialize,uploadRevision} from '../core/file-revision.js';
 import {checkAccess,requireThat,Problem,UUID,pdfLimit} from './validation.js';
 
-export const extraScopes=['expenses.read','expenses.write','expenses.delete','receipts.manage','budget.read','budget.write','statements.read','statements.write'];
+import {changeSeries,seriesToday} from '../core/series.js';
+const seriesActions=['createSeries','updateSeries','skipSeries','bookSeries','endSeries'];
+export const extraScopes=['expenses.read','expenses.write','expenses.delete','receipts.manage','budget.read','budget.write','statements.read','statements.write','series.read','series.write'];
 const hash=value=>sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
 const text=(s,max)=>typeof s==='string' && s.length<=max && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s);
 const day=s=>typeof s==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(s) &&
@@ -19,6 +21,7 @@ const actions={
   delete:['confirm'], attach:['replaceHash'], detach:['receiptHash','confirm']
 };
 export function permission(action) {
+  if(seriesActions.includes(action)) return 'series.write';
   if(action==='budgetItem') return 'budget.write';
   if(action==='copyStatement'||action==='statement'||action==='archive') return 'statements.write';
   requireThat(Object.hasOwn(actions,action));
@@ -52,6 +55,11 @@ export function listExpenses(doc,permissions) {
 
 function apply(doc,input,ref,newId) {
   const {action,id}=input;
+  if(seriesActions.includes(action)) {
+    requireThat(!ref && input.currency==='CHF' && doc.currency==='CHF' && input.confirm===true);
+    try { return changeSeries(doc,input,newId,seriesToday()); }
+    catch { throw new Problem(422,'invalid_series_or_occurrence'); }
+  }
   if (['budgetItem','statement','copyStatement','archive'].includes(action)) {
     requireThat(!ref && input.currency==='CHF' && doc.currency==='CHF' && input.confirm===true);
     const allowed=(...keys)=>requireThat(Object.keys(input).every(k=>['action','id','currency','confirm',...keys].includes(k)));
@@ -190,7 +198,8 @@ export async function mutate({ctx,files,call,read},input,{expected,key,receipt})
     checkAccess(ctx,'expenses.read');
     checkAccess(ctx,'plans.create');
   }
-  if(scope==='budget.write') checkAccess(ctx,'budget.read');
+  if(scope==='series.write') checkAccess(ctx,'series.read');
+  else if(scope==='budget.write') checkAccess(ctx,'budget.read');
   else if(scope==='statements.write') checkAccess(ctx,'statements.read');
   else if (scope!=='plans.create') checkAccess(ctx,'expenses.read');
   if (receipt) checkAccess(ctx,'receipts.manage');

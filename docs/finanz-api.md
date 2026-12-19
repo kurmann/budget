@@ -80,3 +80,21 @@ GET /api/v1/projects/{project}/statements und list_statements liefern parent, en
 POST auf dieselbe Ressource mit action statement oder save_statement aktualisiert entries vollständig. Optionale Listen plans und documents ersetzen die entsprechende direkte Zuordnung. Weglassen erhält sie. parent ist die übergeordnete ID im selben Topf, null löst die Verbindung. Zyklen werden abgelehnt. Vor dem Umhängen bereits zugeordnete Positionen aus ihrer bisherigen Abrechnung lösen.
 
 Für action copyStatement oder copy_statement_to_plan sind id der Quelle, title, month (JJJJ-MM), selected (Liste von journal/ID oder plan/ID) und confirm=true erforderlich. Es gelten die normalen Revisions- und Wiederholungsregeln sowie CHF. Die Freigabe benötigt statements.read, statements.write, expenses.read und plans.create. Nur ausgewählte Ausgaben des Teilbaums übernehmen. Die neue Abrechnung enthält offene Planungen ohne Anhänge, Finanzierungswerte und Zahlungsdaten.
+
+## Serienbuchungen · FW-SERIEN-20261219
+
+API 1.4 und MCP 0.6. GET und POST unter `/api/v1/projects/{project}/series` verwenden die Authentifizierung, Revision und Idempotenz von /expenses. GET liefert die Regeln je Topf, Änderungen, Ausnahmen und offene Termine bis zwölf Monate im Voraus. Die Vorschau bleibt getrennt von den gespeicherten Einzelplanungen. GET löst keine Buchungen aus.
+
+Für MCP die Werkzeugliste aktualisieren und die neuen Rechte separat freigeben. `series.read` erlaubt `list_series`. Schreiben braucht zusätzlich `series.write`. Die Freigabe umfasst automatische Einzahlungen und Ausgaben. Bisherige Freigaben bleiben unverändert.
+
+Alle POSTs enthalten pot, currency CHF und confirm true. MCP erwartet stattdessen pot, confirm true, expectedRevision und requestId (UUID). Termine sind Schweizer Kalendertage im Format JJJJ-MM-TT. Die Kennung id bezeichnet die Serie, on den ursprünglichen Termin vor einer Verschiebung.
+
+| action | MCP | Weitere Felder |
+| --- | --- | --- |
+| createSeries | create_series | what, direction (in/out), amountMinor in Rappen, start, optional until inkl., unit (once/day/week/month), every (1–365), mode (auto/review) |
+| updateSeries | update_series | id, on, amountMinor sowie date für eine Ausnahme oder scope (following/all) und mode für offene Termine |
+| bookSeries | book_series_occurrence | id, on eines fälligen Termins |
+| skipSeries | skip_series_occurrence | id, on |
+| endSeries | end_series | id, until einschliesslich |
+
+Fällige automatische Buchungen werden von der aktiven Web- oder Mac-App nachgeholt. Ohne laufende App zeigt GET die noch offenen Fälligkeiten an. Eine Serie darf bis zu zehn Jahre rückwirkend beginnen. Für Quartale, Halbjahre und Jahre unit month mit every 3, 6 bzw. 12 verwenden. Die Kassetten speichern die Regel am Topf und den Originaltermin in der Herkunft der Journalbuchung.

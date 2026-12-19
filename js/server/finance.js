@@ -1,5 +1,6 @@
 import {checkAccess,Problem,requireThat,UUID,pdfLimit} from './validation.js';
 export {checkAccess,Problem,requireThat,UUID,pdfLimit};
+import {occurrences,seriesToday,horizon} from '../core/series.js';
 import {statement} from '../core/statements.js';
 import {summarize} from '../core/budget.js';
 import {mutate,listExpenses} from './expenses.js';
@@ -42,6 +43,13 @@ export function finance(ctx, db, storage) {
     return { revision, ...opened };
   }
   return {
+    async series() {
+      const {revision,doc}=await read('series.read',true);
+      const today=seriesToday(), through=horizon(today);
+      return {revision,currency:doc.currency,today,through,series:doc.pots.flatMap(p=>
+        (p.series??[]).map(r=>({...r,pot:p.id,archived:!!p.archived,
+          pending:p.archived?[]:occurrences(r,through)})))};
+    },
     async budget() {
       const {revision,doc}=await read('budget.read',true);
       const {budgetTotal,incomeTotal,unplanned}=summarize(doc);

@@ -62,9 +62,9 @@ ist, zeigt sein letzter Abgleich mit dem tatsächlichen Bestand. Das steht auch 
 - **Budget:** Einnahmen und Budgetposten mit Gruppe, Betrag, Rhythmus (pro Woche, Monat, Jahr) und Notiz. Jeder Posten
   wird pro Woche, Monat und Jahr gezeigt, mit Zwischentotal je Gruppe, Total und «Nicht verplant». Posten und Gruppen
   lassen sich anlegen, ändern, löschen und umsortieren.
-- **Töpfe:** je Topf monatliche Einzahlung, Saldoziel, Journal (Datum, Was, Bereich, Ein, Aus, laufender Saldo, Beleg,
+- **Töpfe:** je Topf Serienbuchungen, optionales Saldoziel, Journal (Datum, Was, Bereich, Ein, Aus, laufender Saldo, Beleg,
   Notiz, weitere Daten) und Vorausplanung (Monat, Was, Ein, Aus, Prognose ab Journalsaldo, Kennzeichen «offen, Annahme»).
-  Die monatlichen Einzahlungen lassen sich vorschlagen; ein geplanter Eintrag geht mit «bezahlt» ins Journal und nimmt
+  Ein geplanter Eintrag geht mit «bezahlt» ins Journal und nimmt
   Bereich, Daten und Belege mit. Die App sagt, in welchem Monat das Saldoziel erreicht ist, und markiert einen negativen
   Saldo. Dazu Wunschliste und Jahresübersicht.
 - **Abgleich:** «Abgleichen» im Journal fragt, wie viel jetzt wirklich im Topf ist (etwa «220.35 in der Kasse»), rechnet
@@ -131,10 +131,17 @@ Verlauf und Abgleich macht der Ort der Datei (ein git-Ordner, iCloud Drive, OneD
   Totale aus den genauen Jahresbeträgen gerundet und konnten um einen Rappen von der Summe der Zeilen abweichen.)
 - Der Abgleich vergleicht mit dem Saldo laut Journal am gewählten Tag (alles, was bis dahin gebucht ist). Spätere
   Buchungen bleiben unberührt.
-- Das Saldoziel gilt als erreicht im ersten Monat, an dessen Ende die Prognose das Ziel erreicht. Reicht die Planung
-  nicht so weit, rechnet die App mit der monatlichen Einzahlung weiter und sagt das dazu.
-- «Einzahlungen vorschlagen» überspringt Monate, in denen die Einzahlung schon geplant ist oder im Journal eine Buchung
-  mit dem Bereich «Einzahlung» steht.
+- Das optionale Saldoziel wird anhand der geplanten Monatsendsalden beurteilt. Eine Hochrechnung mit dem alten Monatswert gibt es nur bei Töpfen ohne Serie.
+
+### Serienbuchungen
+
+1. Unter **Töpfe** den Topf wählen und im Journal oder in der Vorausplanung auf **+ Serie** klicken.
+2. Bezeichnung, Einzahlung oder Ausgabe, Betrag und Wiederholung wählen. Für wöchentliches Haushaltsgeld beispielsweise 390 CHF und als ersten Termin den gewünschten Wochentag wählen. Das Enddatum kann leer bleiben. Die Vorschau zeigt die nächsten Termine und die Zahl der fälligen Buchungen.
+3. **Zur Bestätigung vorlegen** lässt einen Termin in der Vorausplanung. Am Fälligkeitstag oder später den Termin öffnen und **Ins Journal buchen** wählen. **Automatisch** übernimmt fällige Beträge beim Anlegen und bei aktiver App. Nach einer Pause holt die App verpasste Termine beim Öffnen nach. Es werden keine Bankaufträge ausgelöst.
+4. In der Vorausplanung den gewünschten Termin anklicken. Nur ihn verschieben, den Betrag ändern, ihn auslassen oder ab diesem Termin bzw. für alle offenen Termine Betrag und Betriebsart ändern. **Beenden** gilt bis einschliesslich zum gewählten Tag. Für einen anderen Rhythmus die alte Serie beenden und die neue ab dem gewünschten Tag anlegen. Gebuchte Einträge bleiben erhalten.
+5. Die Vorschau zeigt offene Termine für zwölf Monate und überfällige Termine. Bei Monatsende zählt der ursprüngliche Kalendertag, im Februar bei Bedarf der letzte Tag. Der Kalender verwendet Schweizer Zeit. In archivierten Töpfen pausiert die Automatik. Beim Reaktivieren werden Fälligkeiten nachgeholt.
+
+**Altbestand** Bei einem früheren Monatsvorschlag öffnet **Übernahme prüfen** die Vorschau. Bestehende Planungen und Buchungen bleiben erhalten. Monate mit geplanter Budgeteinzahlung oder Journalbereich «Einzahlung» werden bei der Übernahme ausgelassen. Ohne Übernahme entsteht keine neue Serie. Alle Geräte vor dem ersten Speichern einer Serie auf mindestens 0.10.0 aktualisieren.
 
 ## Bauart
 
@@ -203,7 +210,7 @@ Zeilenende `\n`. Jeder Eintrag hat eine feste Kennung `id` (Kleinbuchstaben, Zif
 | `budget.json` | `form` (`"budget/1"`), `id` (ULID der Kassette), `title`, `currency` (`"CHF"`) |
 | `income.jsonl` | `id`, `name`, `amount`, `rhythm` (`week`, `month`, `year`), `note` |
 | `items.jsonl` | `id`, `group`, `name`, `amount`, `rhythm`, `note` |
-| `pots.jsonl` | `id`, `name`, `monthlyDeposit`, `goal` (Rappen oder `null`), `note` |
+| `pots.jsonl` | `id`, `name`, `monthlyDeposit` (Altbestand), optional `series`, `goal` (Rappen oder `null`), `note` |
 | `journal.jsonl` | `id`, `pot`, `date` (`JJJJ-MM-TT`), `what`, `area`, `in`, `out`, `note`, `attachments`, wahlweise `origin`, `dates` |
 | `plan.jsonl` | `id`, `pot`, `month` (`JJJJ-MM`), `what`, `in`, `out`, `open`, `deposit`, `note`, wahlweise `area`, `dates`, `attachments` |
 | `wishes.jsonl` | `id`, `pot`, `what`, `estimate` (Rappen oder `null`), `status`, `note`, wahlweise `area`, `dates`, `attachments` |

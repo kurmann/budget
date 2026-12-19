@@ -83,7 +83,7 @@ export function goalText(doc, pot, currentMonth) {
     case 'reached': return 'erreicht';
     case 'planned': return `laut Planung im ${monthLabel(goal.month)}`;
     case 'extrapolated': return `nach der Planung, mit ${formatAmount(pot.monthlyDeposit)} pro Monat weitergerechnet: ${monthLabel(goal.month)}`;
-    default: return 'mit dieser Planung nicht erreichbar';
+    default: return pot.series?.length?'im Vorschauzeitraum nicht erreicht':'mit dieser Planung nicht erreichbar';
   }
 }
 
@@ -164,16 +164,15 @@ function potPart(doc, pot, currentMonth, figure) {
     .map((row) => `<tr><td class="nowrap">${formatDate(row.date)}</td><td class="what">${esc(row.what)}${note(row.note)}${detailLine(row, { area: false })}</td><td>${esc(row.area)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}<td class="num">${row.attachments.length || ''}</td></tr>`)
     .join('');
   const planBody = forecast.rows
-    .map((row) => `<tr><td class="bx">[ ]</td><td class="nowrap">${monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${note(row.note)}${detailLine(row)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}</tr>`)
+    .map((row) => `<tr><td class="bx">[ ]</td><td class="nowrap">${monthLabel(row.month)}</td><td class="what">${esc(row.what)}${row.open && !row.seriesId ? ' <span class="open">(offen, Annahme)</span>' : ''}${note(row.note)}${detailLine(row)}</td>${num(row.in, { blank: true })}${num(row.out, { blank: true })}${num(row.balance)}</tr>`)
     .join('');
 
   return `<section class="report-part">
     <h2>Topf ${esc(pot.name)} <small>${esc(pot.note)}</small></h2>
     <div class="leads keep">
-      ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
       ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
       ${lead('Saldo laut Journal', balance)}
-      ${lead('Saldoziel erreicht', goalText(doc, pot, currentMonth))}
+      ${pot.goal===null?'':lead('Saldoziel erreicht', goalText(doc, pot, currentMonth))}
       ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
     </div>
     ${textsPart((doc.texts ?? []).filter((entry) => entry.pot === pot.id))}
@@ -268,10 +267,11 @@ export function discussion(doc,opts) {
         ${lead('Vorschuss',g.advanced)}${lead('Noch zurückzuführen',g.outstanding===null?'ungeklärt':g.outstanding)}</div>`;
     });
     const entries=(rows,field)=>rows.length?table('<th>Wann</th><th>Posten</th><th>Ein</th><th>Aus</th>',rows.map(r=>
-      `<tr><td>${esc(r[field])}</td><td>${esc(r.what)}${refs(r)}${note(r.note)}</td>${num(r.in)}${num(r.out)}</tr>`).join('')):'';
+      `<tr><td>${esc(r.date||r[field])}</td><td>${esc(r.what)}${refs(r)}${note(r.note)}</td>${num(r.in)}${num(r.out)}</tr>`).join('')):'';
     return `<section class="report-part"><h2>${esc(p.name)}${subject?' · '+esc(subject.title):''}${p.archived?' · Archiv':''}</h2>
       ${single?'':note(p.note)}${lead('Gebuchte Eingänge',sum(actual,'in'))}${lead('Gebuchte Ausgaben',sum(actual,'out'))}
       ${single?'':lead('Saldo bis Periodenende',sum(end,'in')-sum(end,'out'))}
+      ${lead('Geplante Einzahlungen',sum(plans,'in'))}
       ${lead('Geplante Ausgaben inkl. Annahmen',sum(plans,'out'))}
       ${groups.join('')}
       ${short?'':'<h3>Gebucht</h3>'+entries(actual,'date')+'<h3>Geplant</h3>'+entries(plans,'month')+textsPart(data.texts.filter(t=>t.pot===p.id))}
