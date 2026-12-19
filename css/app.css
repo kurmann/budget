@@ -304,3 +304,17 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
 
 .app-symbol { align-self:center; flex:none; object-fit:contain; }
 @media (max-width: 480px) { .app-symbol { width:24px; height:24px; } }
+
+/* Abrechnungen */
+.block summary { cursor:pointer; padding:.7rem 0; font-weight:600; overflow-wrap:anywhere }
+.block details + details { border-top:1px solid var(--line) }
+button.case-row { display:flex; width:100%; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap; text-align:left; padding:.85rem .45rem; background:transparent; color:var(--ink); border:0; border-radius:0; border-bottom:1px solid var(--line); }
+button.case-row:hover, button.case-row:focus-visible { background:color-mix(in srgb,var(--ink) 7%,transparent); }
+.case-row span:first-child { overflow-wrap:anywhere; flex:1 1 12rem }
+.case-row span:last-child { font:600 1em var(--f-type); margin-left:auto }
+.case-row small { display:block; color:var(--muted); font-weight:400; margin-top:.25rem }
+details.block { background:var(--sheet); margin-bottom:1rem; padding:.5rem 1rem }
+:is(.mac,.web) details.block { border:1px solid var(--edge); border-radius:12px }
+.block > .buttons { display:flex; flex-wrap:wrap; gap:.5rem; margin:.75rem 0 }
+.block > small { display:block; overflow-wrap:anywhere }
+dialog .check:has(input[name^="area"]), dialog .check:has(input[name="chooseAll"]) { border-top:1px solid var(--line); padding-top:.7rem; font-weight:700 }

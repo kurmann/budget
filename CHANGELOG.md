@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Web 0.8.0 - 2026-12-19
+
+### Hinzugefügt
+
+- Abrechnungen und Unterabrechnungen mit eigener Detailansicht, Einzelbericht und gruppierter Planungskopie.
+- Einzelbuchungen umwandeln und vorhandene Buchungen, Planungen und Texte verknüpfen. Dokumente kompakt anzeigen.
+- API 1.3 und MCP 0.5 mit optionalen Beziehungen und copy_statement_to_plan. Der Mac-Release folgt separat.
+
 ## Web 0.7.1 - 2026-12-19
 
 ### Behoben

@@ -1,10 +1,10 @@
-# Finanzwerkstatt Web 0.7.1 und Mac 0.7.0 · 19. Dezember 2026
+# Finanzwerkstatt Web 0.8.0 und Mac 0.7.0 · 19. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
 ## Neu in dieser Ausgabe
 
-Gesprächsberichte mit Zeitraum, Belegauswahl und Vorschau, verknüpfte Abrechnungen, Finanzierung und Archiv. Für die neuen optionalen Felder vor der ersten Änderung alle Geräte aktualisieren. Ältere Ausgaben können erweiterte Haushalte ablehnen. Eine Sicherung des bisherigen Stands behalten. Diese Ausgabe führt keine automatische Datenübernahme durch.
+[Abrechnungen und Unterabrechnungen](README.md#anleitung-für-töpfe-und-abrechnungen) mit Einzelbericht, gruppierter Auswahl und Kopie als offene Planung. Der Mac 0.7.0 kann neue Zuordnungen an Planungen und Texten noch nicht lesen. Für die neuen optionalen Felder vor der ersten Änderung alle Geräte aktualisieren. Ältere Ausgaben können erweiterte Haushalte ablehnen. Eine Sicherung des bisherigen Stands behalten. Diese Ausgabe führt keine automatische Datenübernahme durch.
 
 In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte für Budget und Abrechnungen erneut per Passkey bewilligen. Die Adresse bleibt gleich. Das Plugin-Symbol liegt in icons/favicon.png.
 
@@ -26,10 +26,10 @@ In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte f�
 | Komponente | Version | Vertrag |
 | --- | --- | --- |
 | Mac | 0.7.0 (4) | vollständige lokale Kassette, auch offline |
-| Web | 0.7.1 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
-| API | 1.2.0 | /api/v1, additive Änderungen |
-| MCP | 0.4.0 | /mcp, plan_purchase bleibt verfügbar |
-| Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, unverändert für Mac 0.5.0 |
+| Web | 0.8.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
+| API | 1.3.0 | /api/v1, additive Änderungen |
+| MCP | 0.5.0 | /mcp, plan_purchase bleibt verfügbar |
+| Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, neue optionale Felder erfordern einen aktuellen Client |
 
 Web, API und MCP führen eigene Stände in server/components.json. Die App-Version im Paket und die Importkennungen versionieren den gemeinsamen Client-Build. Alte Verträge erst nach einer Übergangsfrist ablösen. Ein Wechsel der API-Hauptversion erhält einen eigenen Pfad. MCP-Werkzeuge zunächst ergänzen, Berechtigungen niemals still erweitern.
 

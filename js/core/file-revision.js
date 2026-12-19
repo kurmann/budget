@@ -1,6 +1,6 @@
 // Budget's transport contract. A revision describes the COMPLETE BagIt directory.
-import { BASE_DIR, readOverview, readCassette, sha256Hex } from './cassette.js?v=0.7.1';
-import { readZip, writeZip } from './zip.js?v=0.7.1';
+import { BASE_DIR, readOverview, readCassette, sha256Hex } from './cassette.js?v=0.8.0';
+import { readZip, writeZip } from './zip.js?v=0.8.0';
 
 export const DIRECTORY_FORM = 'budget-files/1';
 export const HASH = /^[a-f0-9]{64}$/;

@@ -4,6 +4,40 @@
 Sie sichert Änderungen automatisch. [Einrichtung und aktueller Stand](docs/einrichtung.md)
 und [Arbeitsweise](docs/finanzwerkstatt-prototyp.md) beschreiben diese Ausgabe.
 
+## Anleitung für Töpfe und Abrechnungen
+
+**Ein Topf führt einen eigenen Saldo. Eine Abrechnung zeigt die Kosten eines Vorhabens.**
+Für regelmässiges Sparen und die Frage «Wie viel ist noch da?» einen Topf anlegen.
+Einzelne Ausgaben dürfen direkt im Topf bleiben. Gehören mehrere Buchungen,
+Planungen oder Belege zusammen, eignet sich eine Abrechnung. So kann der Topf
+«Ferien» mehrere Reisen enthalten. Innerhalb einer Reise kann «Anreise» als
+Unterabrechnung Mietwagen, Treibstoff und Fähre bündeln. Ein Bereich wie
+«Treibstoff» dient dagegen der Auswertung über mehrere Reisen hinweg.
+
+1. Unter **Töpfe** den Topf wählen. Mit **+ Abrechnung** einen Titel vergeben
+   und vorhandene Positionen markieren. Bei einer einzelnen Buchung im
+   Bearbeitungsdialog **In Abrechnung umwandeln** wählen. Vorher Änderungen speichern.
+2. Den Abrechnungsnamen anklicken. In der Detailansicht Buchungen, Planungen,
+   Dokumente und Unterabrechnungen ergänzen. Die Werte der Unterabrechnungen
+   sind im Gesamtbetrag enthalten. Bei **Ins Journal buchen** bleibt die
+   Zuordnung bestehen. Die Finanzierung separat nachführen.
+3. Mit **Als Planung kopieren** den neuen Titel und Planungsmonat wählen.
+   Für eine Auswahl zuerst alle abwählen, dann etwa Unterkunft und Fahrzeug
+   markieren. Alle ausgewählten Ausgaben landen als offene Planung im selben
+   Monat. Einnahmen, Belege, alte Zahlungstermine und Finanzierung bleiben
+   beim Original. Erstattungen oder Abzüge bei Bedarf neu planen.
+4. **Drucken / PDF** öffnet den Einzelbericht mit Unterabrechnungen.
+   Ohne Beilagen, mit Verzeichnis oder mit ausgewählten PDFs und Bildern
+   drucken. Andere Dateitypen lassen sich im Verzeichnis auflisten.
+5. **Bearbeiten** erlaubt Abschliessen und Ausblenden. **Gruppierung aufheben**
+   erhält die Positionen. Sie fallen an die übergeordnete Abrechnung oder
+   direkt an den Topf zurück. Texte und Belege bleiben erhalten.
+
+Bei älteren Importen zeigt die App Texte mit eindeutiger Quellenangabe zu
+einer abgeschlossenen Reise direkt bei der Abrechnung. Unter **Bearbeiten**
+die Auswahl prüfen und speichern, um sie fest zu verknüpfen. Allgemeine
+Dokumente sind weiterhin im Topf erreichbar.
+
 ## Lokale Dateiausgabe
 
 Eine kleine Web-App für das Haushaltsbudget: Einnahmen und Budgetposten, dazu beliebig viele **Töpfe** mit Journal,
