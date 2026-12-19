@@ -127,7 +127,11 @@ test('MCP über HTTP: Freigaben pro Person, Projekt, Client und Aktion, Entzug o
   for(const claims of [{client:null},{audience:'authenticated'}]) assert.equal((await invoke(null,{},claims)).status,401);
   for(const claims of [{actor:outsider},{client:'other'}]) assert.equal((await invoke(null,{},claims)).status,403);
   assert.equal((await invoke(null,{},{},bob)).status,403);
-  assert.deepEqual((await call()).tools.map(t=>t.name),['list_pots']);
+  const catalog=(await call()).tools;
+  const descriptor=catalog.find(t=>t.name==='list_series');
+  assert.deepEqual(descriptor.securitySchemes,descriptor._meta.securitySchemes);
+  assert.deepEqual(descriptor.securitySchemes,[{type:'oauth2',scopes:['pots.read','plans.read','series.read']}]);
+  assert.equal((await call('unknown'))._meta,undefined);
   const args={...plan,requestId:crypto.randomUUID(),expectedRevision:1};
   assert.equal((await call('plan_purchase',args)).isError,true);
   assert.equal((await call('list_pots')).structuredContent.revision,1);

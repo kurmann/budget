@@ -1,3 +1,4 @@
+import {ORIGIN} from '../js/core/passkeys.js';
 import {fileSchema,downloadReceipt} from './receipts.js';
 import {permission} from '../js/server/expenses.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -76,6 +77,35 @@ tools.push(
     {...ids,receiptHash:string,...confirmation},{},true)
 );
 
+// Keep discovery stable across grants. Only the authenticated invocation may access data.
+const baseScopes=['pots.read','plans.read'];
+function requiredScopes(tool,file=false) {
+  const scopes=new Set([tool.permission]);
+  if (tool.permission.endsWith('.write')) scopes.add(tool.permission.replace('.write','.read'));
+  if (tool.permission==='expenses.delete') scopes.add('expenses.read');
+  if (tool.action==='copyStatement') {
+    scopes.add('expenses.read');
+    scopes.add('plans.create');
+  }
+  if (file) scopes.add('receipts.manage');
+  if (scopes.has('receipts.manage')) scopes.add('expenses.read');
+  return [...scopes];
+}
+
+const catalog=tools.map(tool=>{
+  const scopes=[...new Set([...baseScopes,...requiredScopes(tool)])];
+  const securitySchemes=[{type:'oauth2',scopes}];
+  return {...tool.definition,securitySchemes,_meta:{...tool.definition._meta,securitySchemes}};
+});
+
+function requestConsent(permissions,required) {
+  // Approval replaces this client's grant. Offer the existing rights again for explicit selection.
+  const scopes=[...new Set([...baseScopes,...permissions,...required])].join(' ');
+  const challenge=`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp", error="insufficient_scope", error_description="Additional permission required", scope="${scopes}"`;
+  return {isError:true,content:[{type:'text',text:'Bitte benötigte Rechte und bisher gewünschte Freigaben mit Passkey bestätigen. Es wurde nichts ausgeführt.'}],
+    _meta:{'mcp/www_authenticate':[challenge]}};
+}
+
 function reply(value, isError=false) {
   return {content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value,isError};
 }
@@ -92,17 +122,18 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
     const {actor,client}=user;
     const permissions=await grants(actor,project,client);
     if (!permissions.length) return response({},403);
-    const allowed=tools.filter(tool=>permissions.includes(tool.permission) && (tool.action!=='copyStatement'||['plans.create','expenses.read','statements.read'].every(s=>permissions.includes(s))));
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
     const server=new Server({name:'finanzwerkstatt',version:'0.6.0'},{capabilities:{tools:{}}});
-    server.setRequestHandler(ListToolsRequestSchema,()=>({tools:allowed.map(t=>t.definition)}));
+    server.setRequestHandler(ListToolsRequestSchema,()=>({tools:catalog}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
-      const tool=allowed.find(t=>t.definition.name===params.name);
+      const tool=tools.find(t=>t.definition.name===params.name);
       if (!tool) return reply({error:'forbidden'},true);
       const args=params.arguments??{};
       const fields=tool.definition.inputSchema.required;
       if (Object.keys(args).some(k=>!Object.hasOwn(tool.definition.inputSchema.properties,k)) || fields.some(k=>!Object.hasOwn(args,k)))
         return reply({error:'invalid_input'},true);
+      const required=requiredScopes(tool,Object.hasOwn(args,'file'));
+      if (!required.every(scope=>permissions.includes(scope))) return requestConsent(permissions,required);
       try {
         if (params.name==='list_series') return reply(await app.series());
         if (params.name==='get_budget') return reply(await app.budget());
@@ -113,7 +144,6 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
         const {requestId:key,expectedRevision:expected,file,...plan}=args;
         if (tool.action) {
           if (Object.hasOwn(args,"file") && !file) return reply({error:"invalid_file"},true);
-          if (file && !permissions.includes('receipts.manage')) return reply({error:'forbidden'},true);
           const receipt=file?await downloadReceipt(file,fetchFile):undefined;
           const result=await app.expense({...plan,action:tool.action,currency:plan.currency??'CHF',
             ...(tool.action==='pay'?{kind:'planned'}:{})},{key,expected,receipt});

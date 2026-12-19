@@ -86,11 +86,31 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   };
   const reader=await getToken(false);
   const first=await connect(reader);
-  assert.deepEqual((await first.listTools()).tools.map(t=>t.name),['list_pots','list_plans']);
+  const catalog=(await first.listTools()).tools;
+  const scopes=name=>catalog.find(t=>t.name===name)._meta.securitySchemes[0].scopes;
+  assert.equal(catalog.length,23);
+  for(const tool of catalog) assert.deepEqual(scopes(tool.name).slice(0,2),['pots.read','plans.read']);
+  assert.deepEqual(scopes('plan_expense'),['pots.read','plans.read','plans.create']);
+  assert.deepEqual([...scopes('create_series')].sort(),['plans.read','pots.read','series.read','series.write']);
+  const challengeFor=async(client,name,args={})=>{
+    const denied=await client.callTool({name,arguments:args});
+    assert.equal(denied.isError,true);
+    assert.equal(denied.structuredContent,undefined);
+    const [value]=denied._meta['mcp/www_authenticate'];
+    assert.ok(value.startsWith('Bearer resource_metadata="'+ORIGIN+'/.well-known/oauth-protected-resource/mcp"'));
+    assert.match(value,/error="insufficient_scope", error_description="[^"]+"/);
+    return value.match(/scope="([^"]+)"/)[1].split(' ').sort();
+  };
+  assert.deepEqual(await challengeFor(first,'get_budget'),['budget.read','plans.read','pots.read']);
   const writer=await getToken(true);
   assert.equal((await send('',{},{authorization:reader})).status,401);
   const sdk=await connect(writer);
   const args={pot:'pot-anschaffungen',what:'Beispiel',amountMinor:1200,month:'2027-01',currency:'CHF',expectedRevision:1,requestId:crypto.randomUUID()};
+  assert.deepEqual((await sdk.listTools()).tools,catalog);
+  assert.deepEqual(await challengeFor(sdk,'list_series'),['plans.create','plans.read','pots.read','series.read']);
+  deps.fetchFile=assert.fail;
+  assert.deepEqual(await challengeFor(sdk,'plan_expense',{...args,file:{}}),
+    ['expenses.read','plans.create','plans.read','pots.read','receipts.manage']);
   const result=await sdk.callTool({name:'plan_purchase',arguments:args});
   assert.equal(result.structuredContent.revision,2);
   assert.deepEqual((await sdk.callTool({name:'plan_purchase',arguments:args})).structuredContent,result.structuredContent);
@@ -147,9 +167,11 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   assert.equal(groups[0].cost,500);
   assert.equal(groups[0].outstanding,null);
   assert.equal((await invoke(manager,'list_expenses',{})).isError,true);
-  assert.ok(!(await manager.listTools()).tools.some(t=>t.name==='copy_statement_to_plan'));
-  const copier=await connect(await getToken(true,['expenses.read','statements.read','statements.write']));
+  assert.deepEqual((await manager.listTools()).tools,catalog);
   const request={id:groups[0].id,title:'Neue Reise',month:'2028-01',selected:['journal/'+direct.structuredContent.id],confirm:true,...writeArgs(11)};
+  assert.deepEqual(await challengeFor(manager,'copy_statement_to_plan',request),
+    ['budget.read','budget.write','expenses.read','plans.create','plans.read','pots.read','statements.read','statements.write']);
+  const copier=await connect(await getToken(true,['expenses.read','statements.read','statements.write']));
   const copied=await invoke(copier,'copy_statement_to_plan',request);
   assert.equal(copied.structuredContent.revision,12);
   assert.equal((await invoke(copier,'copy_statement_to_plan',request)).structuredContent.id,copied.structuredContent.id);
@@ -158,10 +180,14 @@ test('Passkey → PKCE → MCP SDK → zweite Person, Widerruf und Ablauf',async
   assert.equal(after[1].cost,0);
   assert.equal((await invoke(copier,'set_pot_archived',{id:args.pot,archived:true,confirm:true,...writeArgs(12)})).structuredContent.revision,13);
   assert.equal((await send('/approve',{...params,extras:['series.write']})).status,400);
-  const scheduler=await connect(await getToken(false,['series.read','series.write']));
-  const day=(await invoke(scheduler,'list_series',{})).structuredContent.today;
-  const seriesCreated=await invoke(scheduler,'create_series',{pot:'pot-ferien',start:day,what:'Test',direction:'out',amountMinor:39000,
-    unit:'week',every:1,mode:'review',confirm:true,...writeArgs(13)});
+  const viewer=await connect(await getToken(true,['series.read']));
+  const day=(await invoke(viewer,'list_series',{})).structuredContent.today;
+  const seriesArgs={pot:'pot-ferien',start:day,what:'Test',direction:'out',amountMinor:39000,
+    unit:'week',every:1,mode:'review',confirm:true,...writeArgs(13)};
+  assert.deepEqual(await challengeFor(viewer,'create_series',seriesArgs),
+    ['plans.create','plans.read','pots.read','series.read','series.write']);
+  const scheduler=await connect(await getToken(true,['series.read','series.write']));
+  const seriesCreated=await invoke(scheduler,'create_series',seriesArgs);
   assert.equal(seriesCreated.structuredContent.revision,14);
   const ref={pot:'pot-ferien',id:seriesCreated.structuredContent.id,on:day,confirm:true};
   const posted=await invoke(scheduler,'book_series_occurrence',{...ref,...writeArgs(14)});

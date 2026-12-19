@@ -26,6 +26,14 @@ Optional sind area und note. Für eine PDF-Offerte multipart/form-data mit plan 
 
 ## MCP und Betrieb
 
+### Zusätzliche Rechte im bestehenden Plugin
+
+Nach «Tools aktualisieren» mit «Zeige meine Serien im Topf Haushalt» testen. Der authentifizierte Katalog enthält alle Werkzeugbeschreibungen, unabhängig vom Umfang der Freigabe. Die Angaben in `securitySchemes` und `_meta.securitySchemes` enthalten die Basisrechte und die Voraussetzungen je Werkzeug. Bei optionalen Dateien wird das Belegrecht erst bei einer Datei verlangt.
+
+Bei fehlenden Rechten liefert der Server vor der Ausführung `isError` mit `_meta["mcp/www_authenticate"]`, `insufficient_scope` und dem öffentlichen Verweis auf die Ressourcenmetadaten. Die Anforderung umfasst auch die bisher erteilten Rechte. Der Client bestimmt, welche Rechte er tatsächlich anfordert. Auf der Freigabeseite bisher gewünschte Rechte und Verlängerung erneut auswählen. Wenn eine erforderliche Option fehlt, abbrechen. Bei Erfolg zuerst über einen Leseaufruf prüfen. Schreibaufrufe nur mit unveränderter Wiederholungskennung und Revision wiederholen.
+
+### Betrieb
+
 `server/mcp.js` verarbeitet zustandslose Streamable-HTTP-POSTs. list_pots, list_plans und plan_purchase benötigen jeweils pots.read, plans.read bzw. plans.create. Der Schreibaufruf ergänzt die fünf Pflichtfelder des Beispiels um requestId und expectedRevision. Diese drei bisherigen Werkzeuge buchen keine Zahlungen. Die zusätzlichen Werkzeuge sind unten beschrieben.
 
 1. Lokal mit npm ci, npm test, npm run build und `deno check --no-lock supabase/functions/budget-{api,files,mcp}/index.ts` prüfen. `node tools/probe-api.mjs /Pfad/Test.pdf` nutzt Loopback, temporäres PostgreSQL (PGlite), simulierte Identitäten und Speicher im Arbeitsspeicher.
@@ -51,7 +59,7 @@ GET und POST auf `/api/v1/projects/{uuid}/expenses` nutzen dieselben Sitzungs- u
 | attach | attach_receipt | kind, id, Datei, optional replaceHash des bisherigen Belegs |
 | detach | remove_receipt | kind, id, receiptHash und confirm true nach Rückfrage |
 
-MCP 0.4.0 setzt action und CHF anhand des Werkzeugs, bei pay auch kind. plan_expense verlangt currency explizit. Alle Änderungen brauchen expectedRevision und requestId. kind ist planned oder booked. area und note sind bei plan, record und edit optional. plan_purchase und /plans bleiben kompatibel. Für neue Werkzeuge die Werkzeugliste und die Standard-Scopes des ChatGPT-Plugins aktualisieren, danach neu autorisieren. Der öffentliche Pfad /mcp bleibt stabil. Inkompatible API-Verträge erhalten einen neuen Hauptversionspfad. Änderungen an der MCP-Ressourcenadresse erfordern angepasste Discovery und erneute Verbindung.
+MCP 0.4.0 setzt action und CHF anhand des Werkzeugs, bei pay auch kind. plan_expense verlangt currency explizit. Alle Änderungen brauchen expectedRevision und requestId. kind ist planned oder booked. area und note sind bei plan, record und edit optional. plan_purchase und /plans bleiben kompatibel. Für neue Werkzeuge die Werkzeugliste des bestehenden Plugins aktualisieren und die Freigabe beim ersten Einsatz prüfen. Der öffentliche Pfad /mcp bleibt stabil. Inkompatible API-Verträge erhalten einen neuen Hauptversionspfad. Änderungen an der MCP-Ressourcenadresse erfordern angepasste Discovery und erneute Verbindung.
 
 Zusätzlich zu pots.read, plans.read und plans.create gibt es expenses.read (inklusive Notizen), expenses.write (Buchen, Übernehmen und Bearbeiten), expenses.delete (Löschen samt Verknüpfungen), receipts.manage (Namen, Hinzufügen, Ersetzen, Entfernen). Die drei letzten setzen expenses.read voraus. Der Passkey-Dialog verlangt die ausdrückliche Auswahl. Die Bitfolge der vier Zusatzrechte ist Teil des gehashten Codes und Tokens. Laufende alte Sitzungen erhalten keine Zusatzrechte. Keine SQL-Änderung erforderlich.
 
