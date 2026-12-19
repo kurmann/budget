@@ -1,4 +1,4 @@
-# Finanzwerkstatt 0.7.0 · 19. Dezember 2026
+# Finanzwerkstatt Web 0.7.1 und Mac 0.7.0 · 19. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
@@ -26,14 +26,14 @@ In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte f�
 | Komponente | Version | Vertrag |
 | --- | --- | --- |
 | Mac | 0.7.0 (4) | vollständige lokale Kassette, auch offline |
-| Web | 0.7.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
+| Web | 0.7.1 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
 | API | 1.2.0 | /api/v1, additive Änderungen |
 | MCP | 0.4.0 | /mcp, plan_purchase bleibt verfügbar |
 | Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, unverändert für Mac 0.5.0 |
 
 Web, API und MCP führen eigene Stände in server/components.json. Die App-Version im Paket und die Importkennungen versionieren den gemeinsamen Client-Build. Alte Verträge erst nach einer Übergangsfrist ablösen. Ein Wechsel der API-Hauptversion erhält einen eigenen Pfad. MCP-Werkzeuge zunächst ergänzen, Berechtigungen niemals still erweitern.
 
-GitHub Actions prüft Änderungen. Auf main veröffentlicht der Workflow bei gesetzten Secrets SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF und BUDGET_PROJECT_ID die Funktionen budget-api und budget-mcp. Ohne Token zeigt der Lauf einen Hinweis auf die manuelle Auslieferung. Cloudflare Pages baut unabhängig mit npm run build und eigener Testsuite. Migrationen (file-sync.sql, chat.sql, chat-refresh.sql) jeweils einmalig vor dem abhängigen Code ausführen. budget-files und signierte Mac-Releases werden separat ausgeliefert. Bei Problemen die vorherige kompatible Funktion und Pages-Version wieder bereitstellen, keine produktiven Tabellen zurücksetzen.
+GitHub Actions prüft Änderungen. Auf main veröffentlicht der Workflow bei gesetzten Secrets SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF und BUDGET_PROJECT_ID die Funktionen budget-files, budget-api und budget-mcp. Ohne Token zeigt der Lauf einen Hinweis auf die manuelle Auslieferung. Cloudflare Pages baut unabhängig mit npm run build und eigener Testsuite. Migrationen (file-sync.sql, chat.sql, chat-refresh.sql) jeweils einmalig vor dem abhängigen Code ausführen. Die signierte Mac-Ausgabe wird separat ausgeliefert. Web 0.7.1 enthält das App-Symbol und den Dateidienst mit aktualisierter Prüfung. Der Mac bleibt bis zur Auslieferung über das Apphouse bei 0.7.0 (4). Bei Problemen die vorherige kompatible Funktion und Pages-Version wieder bereitstellen, keine produktiven Tabellen zurücksetzen.
 
 ## Sicherheit und Wiederherstellung
 

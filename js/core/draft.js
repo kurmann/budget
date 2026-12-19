@@ -4,8 +4,8 @@
 //
 // The logic does not know where the records go: it gets a backend (IndexedDB in the browser, memory in the tests).
 
-import { readCassette, writeCassette } from './cassette.js?v=0.7.0';
-import { VERSION } from './version.js?v=0.7.0';
+import { readCassette, writeCassette } from './cassette.js?v=0.7.1';
+import { VERSION } from './version.js?v=0.7.1';
 
 export const DB_NAME = 'budget-entwurf';
 const STORE = 'drafts';

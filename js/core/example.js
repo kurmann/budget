@@ -1,6 +1,6 @@
 // A neutral, invented example. Nothing in here is real.
 
-import { FORM } from './schema.js?v=0.7.0';
+import { FORM } from './schema.js?v=0.7.1';
 
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

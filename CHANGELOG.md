@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Web 0.7.1 - 2026-12-19
+
+### Behoben
+
+- Der Dateidienst prüft das aktuelle Format mit Abrechnungen und Dokumenten. Originaldateien werden einzeln geprüft. GitHub Actions veröffentlicht die drei Dienste zusammen.
+- App-Symbol in der Titelleiste, mehrstufiges Favicon und Website-Manifest. Der Mac-Build folgt separat.
+
 ## [0.7.0] - 2026-12-19
 
 ### Hinzugefügt
