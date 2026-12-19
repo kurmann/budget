@@ -74,8 +74,9 @@ export async function uploadRevision(record, cloud) {
 
 export async function verifiedBlob(hash, get, size) {
   const bytes = await get(hash);
-  if (!(bytes instanceof Uint8Array) || (size !== undefined && bytes.length !== size)
-      || await sha256Hex(bytes) !== hash) throw new Error('Datei fehlt oder hat eine falsche Prüfsumme.');
+  if (bytes instanceof Uint8Array && size !== undefined && bytes.length !== size)
+    throw new Error('Dateigrösse stimmt nicht.');
+  if (!(bytes instanceof Uint8Array) || await sha256Hex(bytes) !== hash) throw new Error('Datei fehlt oder hat eine falsche Prüfsumme.');
   return bytes;
 }
 

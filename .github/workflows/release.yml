@@ -48,18 +48,18 @@ jobs:
         run: |
           npm ci --ignore-scripts
           bash tools/prepare-edge.sh
-          for fn in budget-api budget-mcp; do
+          for fn in budget-files budget-api budget-mcp; do
             cp ".local/live/$fn.txt" "supabase/functions/$fn/index.ts"
           done
           npm install --prefix "$RUNNER_TEMP/cli" supabase@3.7.0
         env:
           BUDGET_PROJECT_ID: ${{ secrets.BUDGET_PROJECT_ID }}
       - if: steps.config.outputs.enabled == 'true'
-        name: Deploy API and MCP
+        name: Deploy file service, API and MCP
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
-          for fn in budget-api budget-mcp; do
+          for fn in budget-files budget-api budget-mcp; do
             "$RUNNER_TEMP/cli/node_modules/.bin/supabase" functions deploy "$fn" --remote="$PROJECT" --use-api --yes
           done

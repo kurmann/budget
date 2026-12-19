@@ -1,4 +1,4 @@
-import { HASH, checkDirectory, materialize } from '../core/file-revision.js';
+import { HASH, checkDirectory, overview, verifiedBlob } from '../core/file-revision.js';
 import { sha256Hex } from '../core/cassette.js';
 
 // Authenticated transport shared by the deployed Edge Function and integration tests.
@@ -28,9 +28,13 @@ export async function fileService({ actor, project, action, value = {}, body }, 
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.operation)) throw new Error('Ungültige Revision oder Vorgangskennung.');
     const hashes = [...new Set(value.directory.files.map(f => f.sha256))];
     if ((await call('have', { hashes })).length !== hashes.length) throw new Error('Upload noch unvollständig.');
-    // Full Budget validation and BagIt checks use the existing domain implementation.
-    // Prototype: server reads all referenced files; the client uploads only missing contents.
-    const { opened } = await materialize(value.directory, hash => storage.get(project, hash));
+    // Validate manifest and model, then verify one original at a time.
+    // A commit does not need to rebuild a ZIP or hold every receipt in memory.
+    const get = hash => storage.get(project,hash);
+    const opened = await overview(value.directory,get);
+    for (const file of value.directory.files) {
+      if (file.path.startsWith('data/attachments/')) await verifiedBlob(file.sha256,get,file.size);
+    }
     return call('commit', { ...value, document_id: opened.doc.id });
   }
   throw new Error('Unbekannte Aktion.');

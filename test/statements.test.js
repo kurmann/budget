@@ -40,3 +40,22 @@ test('Originalseiten trennen die Paare kleiner Belege',()=>{
   const small={small:true};
   assert.deepEqual(layout([small,small,{},small,{},{}]).map(s=>s.length),[2,1,1,1,1]);
 });
+
+test('Dateidienst akzeptiert die neue Abrechnung und prüft jedes Original',async()=>{
+  const {fileService}=await import('../js/server/file-service.js');
+  const {cassetteFiles}=await import('../js/core/file-revision.js');
+  const doc=emptyDoc();
+  const content=new Uint8Array([4,2]);
+  const hash=await sha256Hex(content);
+  doc.pots.push({id:'pp',name:'Archiv',note:'',monthlyDeposit:0,goal:null,archived:true});
+  doc.texts.push({id:'tt',pot:'pp',kind:'note',text:'',title:'Test',source:'',
+    funding:{target:null,saved:0,advanced:0,returned:null,hidden:true,closed:true},
+    attachments:[{name:'Test.pdf',sha256:hash,ext:'pdf'}]});
+  const {directory,blobs}=await cassetteFiles(await writeCassette(doc,new Map([[hash,content]])));
+  const commit=()=>fileService({action:'commit',value:{operation:crypto.randomUUID(),expected:1,directory}},
+    {call:async ({action,value})=>action==='have'?value.hashes:value.document_id},
+    {get:async (_,key)=>blobs.get(key)});
+  assert.equal(await commit(),doc.id);
+  blobs.set(hash,new Uint8Array([4,3]));
+  await assert.rejects(commit(),/Prüfsumme/);
+});

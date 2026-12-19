@@ -301,3 +301,6 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   .report tr, .report .writing { break-inside:avoid; }
   .report td { overflow-wrap:anywhere; }
 }
+
+.app-symbol { align-self:center; flex:none; object-fit:contain; }
+@media (max-width: 480px) { .app-symbol { width:24px; height:24px; } }

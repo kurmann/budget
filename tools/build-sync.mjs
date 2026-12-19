@@ -73,7 +73,8 @@ await writeFile(new URL('_headers', output), `/*
   Cache-Control: no-store
 `);
 
-const assets = ['index.html'];
+await cp(new URL('favicon.ico',root),new URL('favicon.ico',output));
+const assets = ['index.html','favicon.ico'];
 async function walk(folder) {
   for (const entry of await readdir(new URL(folder, output), { withFileTypes: true })) {
     const path = `${folder}${entry.name}`;
