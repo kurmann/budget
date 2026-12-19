@@ -2,6 +2,10 @@
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
+## MCP 0.7.0 · 19. Dezember 2026
+
+Im bestehenden ChatGPT-Plugin «Tools aktualisieren» wählen und die Serien im Haushalt abfragen. Für zusätzliche Rechte kann ChatGPT jetzt während des Aufrufs eine Freigabe anfordern. Die neue Auswahl ersetzt die bisherige. Gewünschte bisherige Rechte und automatische Verlängerung nochmals auswählen. [Anleitung und Test](docs/finanz-api.md#zusätzliche-rechte-im-bestehenden-plugin).
+
 ## Neu in dieser Ausgabe
 
 [Serienbuchungen](README.md#serienbuchungen) für Einzahlungen und Ausgaben. Unter **Töpfe → Journal → + Serie** den ersten Termin und den Rhythmus wählen. Die App kann Fälligkeiten zur Bestätigung vorlegen oder beim Öffnen und während der Nutzung automatisch buchen. Wenn alle Apps geschlossen sind, erfolgt die Buchung beim nächsten Öffnen. Keine Banküberweisung.
@@ -30,7 +34,7 @@ In ChatGPT die Werkzeuge aktualisieren und bei Bedarf die Verbindung mit den neu
 | Mac | 0.10.0 (6) | vollständige lokale Kassette, auch offline |
 | Web | 0.10.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
 | API | 1.4.0 | /api/v1, additive Änderungen |
-| MCP | 0.6.0 | /mcp, plan_purchase bleibt verfügbar |
+| MCP | 0.7.0 | /mcp, plan_purchase bleibt verfügbar |
 | Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, neue optionale Felder erfordern einen aktuellen Client |
 
 Web, API und MCP führen eigene Stände in server/components.json. Die App-Version im Paket und die Importkennungen versionieren den gemeinsamen Client-Build. Alte Verträge erst nach einer Übergangsfrist ablösen. Ein Wechsel der API-Hauptversion erhält einen eigenen Pfad. MCP-Werkzeuge zunächst ergänzen, Berechtigungen niemals still erweitern.

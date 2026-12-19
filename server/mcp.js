@@ -123,7 +123,7 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
     const permissions=await grants(actor,project,client);
     if (!permissions.length) return response({},403);
     const app=finance({actor,client:'oauth:'+client,project,permissions},db,storage);
-    const server=new Server({name:'finanzwerkstatt',version:'0.6.0'},{capabilities:{tools:{}}});
+    const server=new Server({name:'finanzwerkstatt',version:'0.7.0'},{capabilities:{tools:{}}});
     server.setRequestHandler(ListToolsRequestSchema,()=>({tools:catalog}));
     server.setRequestHandler(CallToolRequestSchema,async ({params})=>{
       const tool=tools.find(t=>t.definition.name===params.name);

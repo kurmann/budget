@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## MCP 0.7.0 - 2026-12-19
+
+### Hinzugefügt
+- Alle 23 Werkzeuge für angemeldete Clients mit OAuth-Rechten beschreiben und fehlende Rechte vor dem Aufruf anfordern. Bestehende Freigaben erhalten keine zusätzlichen Rechte.
+
 ## Web und Mac 0.10.0 - 2026-12-19
 
 ### Hinzugefügt
