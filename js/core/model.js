@@ -109,11 +109,19 @@ export function validateDoc(doc) {
       if (entry.pot !== '' && !potIds.has(entry.pot)) errors.push(`${table}.jsonl Zeile ${index + 1}: Topf «${entry.pot}» gibt es nicht`);
     });
   }
+  for (const row of doc.journal) {
+    if (row.statement && !doc.texts.some(t => t.id === row.statement && t.funding && t.pot === row.pot))
+      errors.push('Ungültige Abrechnung im Journal.');
+  }
+  for (const item of doc.texts) {
+    if (item.funding && (!item.pot || item.funding.returned > item.funding.advanced))
+      errors.push('Topf oder Rückführung der Abrechnung prüfen.');
+  }
   return errors;
 }
 
 /** Tables whose entries can carry attachments. */
-export const ATTACHMENT_TABLES = ['journal', 'plan', 'wishes'];
+export const ATTACHMENT_TABLES = ['journal', 'plan', 'wishes', 'texts'];
 
 /** Checksums of all attachments referenced from the journal, the plan and the wishes. */
 export function referencedAttachments(doc) {

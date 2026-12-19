@@ -312,3 +312,9 @@ Mac: `scripts/testbau.sh` (erst `npm ci`; Xcode und XcodeGen erforderlich). Das 
 `xcodegen generate` aus und öffnet den Testbau in `.local/probe`, ohne persönliche Dokumente.
 Web: `npm run build`, Ausgabe `dist`. Die Entwicklerprüfung läuft mit `npm test` und `swift test`.
 Der frühere [ZIP-Pilot](docs/kassetten-abgleich.md) ist separat dokumentiert und nicht derselbe Cloud-Vertrag.
+
+## Abrechnungen und Unterlagen
+
+Unter Töpfe eine Abrechnung anlegen und die zugehörigen Kostenzeilen auswählen. Die Sammelzeile öffnet die Originale. Sparmittel und Reservevorschüsse nur einmal zuordnen. Für Belege ohne Buchung unter Texte und Dokumente einen Eintrag mit Quelle anlegen. Der Bericht bietet Zeitraum, Kurzfassung, Belegauswahl und Vorschau. PDFs werden lokal mit PDF.js 5.4.624 (Apache-2.0, Lizenz in js/pdf/LICENSE) gerendert. Der Ausdruck enthält gerasterte Seiten. Die Originale bleiben unverändert.
+
+Die lokale Probe mit `node tools/rehearse.mjs <Kassette> <Altordner>` arbeitet im Speicher. Sie prüft Dateiinhalte und Salden beim Übergang zur Webübersicht und zurück. Verknüpfungen und Sonderdateien zunächst prüfen. Vor einer echten Übernahme beide Bestände sichern, den aktuellen Webstand vergleichen und alle privaten Dokumente und Konflikte separat entscheiden. Für die ersten neuen Abrechnungen alle schreibenden Clients aktualisieren.

@@ -24,12 +24,14 @@ if (location.origin!==ORIGIN) {
   $('#target').textContent=isLocal?'Lokales Programm auf diesem Computer verbinden?':'ChatGPT mit deinem Haushalt verbinden?';
   $('section').hidden=false;
   $('label').hidden=!scope.includes('plans.create');
-  const read=extraInputs[0];
+  const parent=el=>extraInputs.find(i=>i.value===(
+    el.value.startsWith('budget.')?'budget.read':el.value.startsWith('statements.')?'statements.read':'expenses.read'));
   for (const el of extraInputs) {
+    const read=parent(el);
     el.closest('label').hidden=!scope.includes(el.value)||!scope.includes(read.value);
     el.onchange=()=>{
       if (el!==read && el.checked) read.checked=true;
-      if (!read.checked) extraInputs.forEach(input=>input.checked=false);
+      if (!read.checked) extraInputs.filter(input=>parent(input)===read).forEach(input=>input.checked=false);
     };
   }
 }

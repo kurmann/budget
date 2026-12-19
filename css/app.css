@@ -291,3 +291,13 @@ svg.fig text { font-family: var(--f-type); fill: currentColor; }
   .web .doc-title { max-width: 100%; }
 }
 [hidden] { display: none !important; }
+
+.report .annex { break-before:page; break-inside:avoid; text-align:center; background:white; color:#111; overflow-wrap:anywhere; }
+.report .annex canvas { display:block; margin:auto; width:100%; height:244mm; object-fit:contain; }
+.report .annex.pair canvas { height:115mm; }
+.report .writing { border-bottom:1px dotted currentColor; height:10mm; }
+@media print {
+  .report thead { display:table-header-group; }
+  .report tr, .report .writing { break-inside:avoid; }
+  .report td { overflow-wrap:anywhere; }
+}

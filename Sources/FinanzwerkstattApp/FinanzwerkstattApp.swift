@@ -194,6 +194,14 @@ struct BudgetView: NSViewRepresentable {
             if method == "sha256", let text = value["contents"] as? String, let bytes = Data(base64Encoded: text) {
                 reply(id, SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()); return
             }
+            if method == "print", let web {
+                let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+                info.paperSize = NSSize(width: 595.28, height: 841.89)
+                let operation = web.printOperation(with: info)
+                operation.showsPrintPanel = true
+                reply(id, ["done": operation.run()])
+                return
+            }
             if method == "openAttachment" {
                 guard let text = value["contents"] as? String, let bytes = Data(base64Encoded: text),
                       let name = value["name"] as? String, let ext = value["ext"] as? String
@@ -257,7 +265,7 @@ struct BudgetView: NSViewRepresentable {
         guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
             urlSchemeTask.didFailWithError(StoreError.invalid("App-Ressource fehlt.")); return
         }
-        let mime = ["js": "text/javascript", "html": "text/html", "css": "text/css", "json": "application/json"][file.pathExtension] ?? "application/octet-stream"
+        let mime = ["mjs": "text/javascript", "js": "text/javascript", "html": "text/html", "css": "text/css", "json": "application/json"][file.pathExtension] ?? "application/octet-stream"
         urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": mime, "Access-Control-Allow-Origin": "*"])!)
         urlSchemeTask.didReceive(data); urlSchemeTask.didFinish()
     }

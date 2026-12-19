@@ -90,7 +90,8 @@ export const SCHEMA = {
         description: 'Saldoziel in Rappen; null, wenn der Topf kein Ziel hat.',
       },
       note: { ...text, description: 'Notiz, darf leer sein.' },
-    }),
+      archived: {type:'boolean'},
+    }, ['archived']),
     journal: record(
       'Eine Buchung, eine Zeile in data/journal.jsonl. Sortiert nach Topf, dann Datum; am selben Tag gilt die Reihenfolge der Zeilen. Der Saldo steht nicht in den Daten, er wird gerechnet.',
       {
@@ -103,6 +104,7 @@ export const SCHEMA = {
         out: { ...amount, description: 'Ausgang in Rappen, 0 wenn keiner.' },
         note: { ...text, description: 'Notiz, darf leer sein.' },
         attachments: attachmentsProperty('Belege zur Buchung. Die Datei liegt unter data/attachments/<sha256>.<ext>.'),
+        statement: id,
         origin: {
           ...text,
           description: 'Feste Kennung der Herkunft, wenn eine andere App die Buchung eingetragen hat; fehlt sonst.',
@@ -111,7 +113,7 @@ export const SCHEMA = {
           'Weitere Daten zur Buchung (etwa Rechnung, Lieferung, Garantie bis); das Datum der Buchung steht in date. Fehlt, wenn es keine gibt.',
         ),
       },
-      ['origin', 'dates'],
+      ['origin', 'dates', 'statement'],
     ),
     plan: record(
       'Ein geplanter Eintrag, eine Zeile in data/plan.jsonl. Sortiert nach Topf, dann Monat; im selben Monat gilt die Reihenfolge der Zeilen.',
@@ -152,8 +154,13 @@ export const SCHEMA = {
       kind: { enum: ['principle', 'quote', 'explanation', 'note'], description: 'Art: Grundsatz, Zitat, Erklärung oder Hinweis.' },
       title: { ...text, description: 'Überschrift, darf leer sein.' },
       text: { ...text, description: 'Der Text. Absätze sind durch eine Leerzeile getrennt.' },
+      attachments: attachmentsProperty('Dokumente und Belege zum Text oder zur Abrechnung.'),
+      funding: record('Abrechnung in Rappen, unabhängig vom Journal.', {
+        target: {type:['integer','null'],minimum:0}, saved:amount, advanced:amount,
+        returned:{type:['integer','null'],minimum:0}, closed:{type:'boolean'}, hidden:{type:'boolean'}
+      }),
       source: { ...text, description: 'Quelle oder Urheber, vor allem bei einem Zitat; darf leer sein.' },
-    }),
+    }, ['attachments','funding']),
   },
 };
 
@@ -165,7 +172,7 @@ export const OPTIONAL_TABLES = ['texts'];
 
 /** Keys that are left out of a line while they are empty, so that data without them keeps its bytes. */
 export const OMIT_WHEN_EMPTY = {
-  journal: ['origin', 'dates'],
+  journal: ['origin', 'dates', 'statement'],
   plan: ['area', 'dates', 'attachments'],
   wishes: ['area', 'dates', 'attachments'],
 };

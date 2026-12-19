@@ -1,5 +1,7 @@
 import {checkAccess,Problem,requireThat,UUID,pdfLimit} from './validation.js';
 export {checkAccess,Problem,requireThat,UUID,pdfLimit};
+import {statement} from '../core/statements.js';
+import {summarize} from '../core/budget.js';
 import {mutate,listExpenses} from './expenses.js';
 import { sha256Hex, writeCassette } from '../core/cassette.js';
 import { overview, materialize, uploadRevision } from '../core/file-revision.js';
@@ -40,6 +42,15 @@ export function finance(ctx, db, storage) {
     return { revision, ...opened };
   }
   return {
+    async budget() {
+      const {revision,doc}=await read('budget.read',true);
+      const {budgetTotal,incomeTotal,unplanned}=summarize(doc);
+      return {revision,currency:doc.currency,items:doc.items,income:doc.income,budgetTotal,incomeTotal,unplanned};
+    },
+    async statements() {
+      const {revision,doc}=await read('statements.read',true);
+      return {revision,currency:doc.currency,statements:doc.texts.filter(t=>t.funding).map(t=>statement(doc,t))};
+    },
     async expenses() {
       const {revision,doc}=await read('expenses.read', true);
       return {revision,currency:doc.currency,expenses:listExpenses(doc,ctx.permissions)};
@@ -47,8 +58,8 @@ export function finance(ctx, db, storage) {
     expense(input,options) { return mutate({ctx,files,call,read},input,options); },
     async pots() {
       const { revision, doc } = await read('pots.read', true);
-      return { revision, currency: doc.currency, pots: doc.pots.map(({ id, name }) =>
-        ({ id, name, balanceMinor: potBalance(doc, id) })) };
+      return { revision, currency: doc.currency, pots: doc.pots.map(({ id, name, archived }) =>
+        ({ id, name,...(archived?{archived:true}:{}), balanceMinor: potBalance(doc, id) })) };
     },
     async plans() {
       const { revision, doc } = await read('plans.read', true);
@@ -94,7 +105,7 @@ export function finance(ctx, db, storage) {
         if (retry) return retry;
         throw new Problem(409, 'revision_changed');
       }
-      requireThat(doc.currency === input.currency && doc.pots.some(p => p.id === input.pot), 'invalid_pot_or_currency');
+      requireThat(doc.currency === input.currency && doc.pots.some(p => !p.archived && p.id === input.pot), 'invalid_pot_or_currency');
       if (receipt) attachments.set(refs[0].sha256, receipt.bytes);
       doc.plan.push({ id, ...entry });
       const bytes = await writeCassette(doc, attachments);

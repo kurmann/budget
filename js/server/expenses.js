@@ -4,7 +4,7 @@ import {journalFromPlan,RECONCILE_AREA,DEPOSIT_AREA} from '../core/pots.js';
 import {materialize,uploadRevision} from '../core/file-revision.js';
 import {checkAccess,requireThat,Problem,UUID,pdfLimit} from './validation.js';
 
-export const extraScopes=['expenses.read','expenses.write','expenses.delete','receipts.manage'];
+export const extraScopes=['expenses.read','expenses.write','expenses.delete','receipts.manage','budget.read','budget.write','statements.read','statements.write'];
 const hash=value=>sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
 const text=(s,max)=>typeof s==='string' && s.length<=max && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s);
 const day=s=>typeof s==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(s) &&
@@ -18,6 +18,8 @@ const actions={
   delete:['confirm'], attach:['replaceHash'], detach:['receiptHash','confirm']
 };
 export function permission(action) {
+  if(action==='budgetItem') return 'budget.write';
+  if(action==='statement'||action==='archive') return 'statements.write';
   requireThat(Object.hasOwn(actions,action));
   if (action==='plan') return 'plans.create';
   if (action==='delete') return 'expenses.delete';
@@ -49,6 +51,46 @@ export function listExpenses(doc,permissions) {
 
 function apply(doc,input,ref,newId) {
   const {action,id}=input;
+  if (['budgetItem','statement','archive'].includes(action)) {
+    requireThat(!ref && input.currency==='CHF' && doc.currency==='CHF' && input.confirm===true);
+    const allowed=(...keys)=>requireThat(Object.keys(input).every(k=>['action','id','currency','confirm',...keys].includes(k)));
+    const money=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000000;
+    if(action==='budgetItem') {
+      allowed('name','group','amountMinor','rhythm');
+      requireThat(text(input.name,160)&&input.name.trim()&&text(input.group,100)&&money(input.amountMinor)
+        && ['week','month','year'].includes(input.rhythm));
+      const item=doc.items.find(i=>i.id===id);
+      requireThat(id===undefined||item,'item_not_found',404);
+      const row=item??{id:newId,note:''};
+      Object.assign(row,{name:input.name.trim(),group:input.group.trim(),amount:input.amountMinor,rhythm:input.rhythm});
+      if(!item) doc.items.push(row);
+      return {id:row.id};
+    }
+    if(action==='archive') {
+      allowed('archived');
+      const pot=doc.pots.find(p=>p.id===id);
+      requireThat(pot && typeof input.archived==='boolean');
+      pot.archived=input.archived;
+      return {id,archived:pot.archived};
+    }
+    allowed('title','pot','target','saved','advanced','returned','closed','hidden','entries');
+    const {title,pot,target,saved,advanced,returned,closed,hidden,entries}=input;
+    const item=doc.texts.find(t=>t.id===id && t.funding && t.pot===pot);
+    requireThat((id===undefined||item) && doc.pots.some(p=>p.id===pot&&!p.archived));
+    requireThat(text(title,160)&&title.trim()&&(target===null||money(target))&&money(saved)&&money(advanced)
+      && (returned===null||money(returned)&&returned<=advanced) && typeof closed==='boolean' && typeof hidden==='boolean');
+    requireThat(Array.isArray(entries)&&new Set(entries).size===entries.length
+      && entries.every(key=>doc.journal.some(r=>r.id===key&&r.pot===pot&&(!r.statement||r.statement===id))));
+    const row=item??{id:newId,kind:'note',text:'',source:'',pot};
+    row.title=title.trim();
+    row.funding={target,saved,advanced,returned,closed,hidden};
+    if(!item) doc.texts.push(row);
+    for(const r of doc.journal) {
+      if(r.statement===row.id) delete r.statement;
+      if(entries.includes(r.id)) r.statement=row.id;
+    }
+    return {id:row.id};
+  }
   const creating=action==='plan'||action==='record';
   const kind=creating?(action==='plan'?'planned':'booked'):input.kind;
   requireThat(['planned','booked'].includes(kind) && doc.currency==='CHF');
@@ -62,6 +104,7 @@ function apply(doc,input,ref,newId) {
   } else {
     row=rows.find(p=>p.id===id && expense(p));
     requireThat(row,'expense_not_found',404);
+    requireThat(!doc.pots.some(p=>p.id===row.pot&&p.archived),'archived_pot');
   }
   if (action==='delete'||action==='detach') requireThat(input.confirm===true,'confirmation_required');
   if (action==='delete') {
@@ -88,7 +131,8 @@ function apply(doc,input,ref,newId) {
   }
   if (Object.hasOwn(input,'amountMinor')) row.out=input.amountMinor;
   requireThat(Number.isSafeInteger(row.out) && expense(row));
-  requireThat(doc.pots.some(p=>p.id===row.pot),'invalid_pot_or_currency');
+  requireThat(!row.statement || doc.texts.some(t=>t.id===row.statement && t.pot===row.pot && t.funding),'linked_statement');
+  requireThat(doc.pots.some(p=>p.id===row.pot&&!p.archived),'invalid_pot_or_currency');
   requireThat(planned?typeof row.month==='string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(row.month)
     && typeof row.open==='boolean':day(row.date));
   const refs = row.attachments ??= [];
@@ -110,7 +154,9 @@ export async function mutate({ctx,files,call,read},input,{expected,key,receipt})
   requireThat(input && typeof input.action==='string');
   const scope=permission(input.action);
   checkAccess(ctx,scope);
-  if (scope!=='plans.create') checkAccess(ctx,'expenses.read');
+  if(scope==='budget.write') checkAccess(ctx,'budget.read');
+  else if(scope==='statements.write') checkAccess(ctx,'statements.read');
+  else if (scope!=='plans.create') checkAccess(ctx,'expenses.read');
   if (receipt) checkAccess(ctx,'receipts.manage');
   requireThat(typeof key==='string' && UUID.test(key) && Number.isSafeInteger(expected) && expected>0,
     'revision_and_key_required',400);

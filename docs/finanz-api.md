@@ -58,3 +58,17 @@ Zusätzlich zu pots.read, plans.read und plans.create gibt es expenses.read (ink
 Für plan, record, edit und pay ist ein Beleg optional. Je Aufruf eine Datei bis 8 MiB als PDF, JPEG oder PNG. Weitere Belege über attach. MCP verwendet das ChatGPT-Dateifeld file nach [OpenAI-Referenz](https://developers.openai.com/plugins/reference). Nur kurzlebige HTTPS-Downloads von files.openai.com und files.oaiusercontent.com bzw. Unterdomains von oaiusercontent.com ohne Weiterleitung oder eigene Zugangsdaten. Dateiendung und Kennzeichen werden geprüft. Der Chat erhält keine gespeicherten Beleginhalte. Mac und Web öffnen sie lokal. Das Entfernen einer Verknüpfung bewirkt keine physische Löschung aus der Revisionshistorie.
 
 Folgeaufgabe Topfschutz nach Zustimmung von Patrick. Nur leere Töpfe löschen, verwendete archivieren, Journal erhalten, offene Planungen umhängen. Bis dahin kann die bisherige Oberfläche nach Bestätigung den gesamten Topf samt Inhalt entfernen.
+
+## Budget und Abrechnungen
+
+Unter /api/v1/projects/{project} akzeptieren /budget und /statements GET und POST mit derselben Revision, If-Match und Idempotency-Key wie /expenses. Alle Beträge in Rappen. POST als JSON mit currency CHF, confirm true und action. Die bestehende persönliche Anmeldung gilt weiterhin. Für delegierte Zugriffe braucht jedes Schreibrecht auch das zugehörige Leserecht.
+
+| Ressource | Recht | MCP | Inhalt |
+|---|---|---|---|
+| budget | budget.read | get_budget | Einnahmen, Budgetposten, Gruppen und Rhythmus, Totale |
+| budget | budget.write | save_budget_item | budgetItem mit name, group, amountMinor, rhythm. Mit id ersetzen, sonst anlegen |
+| statements | statements.read | list_statements | Finanzierung, Status, Journal-IDs und Nettokosten |
+| statements | statements.write | save_statement | statement mit title, pot, entries, target, saved, advanced, returned, closed, hidden. Mit id ersetzen |
+| statements | statements.write | set_pot_archived | archive mit id und archived. Saldo und Pläne vorher prüfen |
+
+entries ersetzt die vollständige Auswahl der Buchungen desselben Topfs. Nur tatsächliche Kosten und Kostenanteile zuordnen. Einzahlungen, Vorschüsse und Rückführungen getrennt erfassen. target null übernimmt die Nettokosten. returned null bedeutet ungeklärt. Der Finanzierungsstand ist eine manuelle Angabe. Die Werkzeuge geben keine Originaldateien aus. Alte Freigaben behalten ihren Umfang.

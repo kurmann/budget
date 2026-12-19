@@ -1,3 +1,4 @@
+import { statement, period } from './statements.js?v=0.6.0';
 // The printable report: typewriter setting on A4 sheets, figures like in an old schoolbook.
 // Returns HTML text; no DOM. The date of the report ("Stand") is the only "today" in it and
 // is never written into the cassette.
@@ -174,6 +175,10 @@ function potPart(doc, pot, currentMonth, figure) {
       ${lead('Letzter Abgleich', reconciled ? `${formatDate(reconciled.date)}, Saldo ${formatAmount(reconciled.balance)}` : 'noch nie abgeglichen')}
     </div>
     ${textsPart((doc.texts ?? []).filter((entry) => entry.pot === pot.id))}
+    ${(doc.texts??[]).filter(t=>t.pot===pot.id&&t.funding).map(t=>{
+      const g=statement(doc,t);
+      return `<h3>${esc(g.title)}</h3>${lead('Nettokosten',g.cost)}${lead('Gespart',g.saved)}${lead('Vorschuss',g.advanced)}${lead('Noch zurückzuführen',g.outstanding===null?'ungeklärt':g.outstanding)}`;
+    }).join('')}
     ${balance < 0 ? '<p class="keep"><b>Der Saldo ist negativ:</b> Der Topf ist im Moment überzogen.</p>' : ''}
     ${chart}
     ${areas.length > 1
@@ -236,4 +241,42 @@ export function reportHtml(doc, { scope = 'all', date, pageBreak = true }) {
     <p class="scope-note keep">${esc(scopeNote(doc, scope))}</p>
     ${parts.join('')}
   </article>`;
+}
+
+export function discussion(doc,opts) {
+  const {scope,date,from,until,mode,short}=opts;
+  const data=period(doc,scope,from,until);
+  const printed=mode==='files'?data.files.filter(f=>opts.settings?.[f.sha256]!=='skip'):data.files;
+  const refs=r=>mode==='index'||mode==='files'?printed.filter(f=>r.attachments?.some(a=>a.sha256===f.sha256)).map(f=>' B'+f.number).join(''):'';
+  const sum=(rows,key)=>rows.reduce((a,r)=>a+r[key],0);
+  const sections=doc.pots.filter(p=>scope==='all'||scope===p.id).map(p=>{
+    const actual=data.journal.filter(r=>r.pot===p.id);
+    const plans=data.plan.filter(r=>r.pot===p.id);
+    const all=doc.journal.filter(r=>r.pot===p.id);
+    const end=all.filter(r=>!until||r.date<=until);
+    const groups=data.texts.filter(t=>t.funding && t.pot===p.id).map(t=>{
+      const g=statement(doc,t);
+      const rows=actual.filter(r=>r.statement===t.id);
+      return `<div class="keep"><h3>${esc(g.title)}${refs(t)} · ${g.closed?'abgeschlossen':'laufend'}</h3>
+        ${lead(rows.length===g.entries.length?'Netto':'Teilbetrag im Zeitraum',sum(rows,'out')-sum(rows,'in'))}
+        ${lead('Gespart insgesamt',g.saved)}${lead('Sparlücke insgesamt',g.gap)}
+        ${lead('Vorschuss',g.advanced)}${lead('Noch zurückzuführen',g.outstanding===null?'ungeklärt':g.outstanding)}</div>`;
+    });
+    const entries=(rows,field)=>rows.length?table('<th>Wann</th><th>Posten</th><th>Ein</th><th>Aus</th>',rows.map(r=>
+      `<tr><td>${esc(r[field])}</td><td>${esc(r.what)}${refs(r)}</td>${num(r.in)}${num(r.out)}</tr>`).join('')):'';
+    return `<section class="report-part"><h2>${esc(p.name)}${p.archived?' · Archiv':''}</h2>
+      ${lead('Gebuchte Eingänge',sum(actual,'in'))}${lead('Gebuchte Ausgaben',sum(actual,'out'))}
+      ${lead('Saldo bis Periodenende',sum(end,'in')-sum(end,'out'))}
+      ${lead('Geplante Ausgaben inkl. Annahmen',sum(plans,'out'))}
+      ${groups.join('')}
+      ${short?'':'<h3>Gebucht</h3>'+entries(actual,'date')+'<h3>Geplant</h3>'+entries(plans,'month')+textsPart(data.texts.filter(t=>t.pot===p.id))}
+      <h3>Notizen</h3><div class="writing"></div><div class="writing"></div></section>`;
+  });
+  const directory=mode==='index'||mode==='files'?`<section><h2>Belegverzeichnis</h2>${printed.map(f=>
+    `<p>B${f.number} · ${esc(f.name)} · ${esc(f.uses.join(' / '))}</p>`).join('')}</section>`:'';
+  const base=short||from||until?`<article class="report${opts.pageBreak===false?'':' report-breaks'}">${FIGURE_DEFS}
+    <h1>${esc(doc.title)} · CHF</h1><p>Erstellt ${formatDate(date)} · Journal ${from?formatDate(from):'ab Beginn'} bis ${until?formatDate(until):'letzter Eintrag'}</p>
+    <p>Planung nach ganzen Monaten. Budget und Finanzierung zeigen den aktuellen Stand.</p>
+    ${scope==='all'||scope==='budget'?budgetPart(doc,{next:()=>1}):''}${sections.join('')}</article>`:reportHtml(doc,opts);
+  return base.replace('</article>',directory+'</article>');
 }

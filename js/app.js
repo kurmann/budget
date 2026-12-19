@@ -1,3 +1,5 @@
+import { annex } from './core/annex.js?v=0.6.0';
+import { statement, period } from './core/statements.js?v=0.6.0';
 import { verifiedBlob } from './core/file-revision.js?v=0.6.0';
 import { canOpen, openAttachment } from './core/attachment.js?v=0.6.0';
 import { ORIGIN, confirmMac } from './core/passkeys.js?v=0.6.0';
@@ -16,7 +18,7 @@ import {
   DEPOSIT_AREA, RECONCILE_AREA, areaOverview, balanceAt, forecastRows, formatDate, journalFromPlan, journalRows, lastReconciliation,
   monthLabel, potBalance, reconcile, suggestDeposits, yearOverview,
 } from './core/pots.js?v=0.6.0';
-import { TEXT_KINDS, esc, goalText, reportHtml, textBlock } from './core/report.js?v=0.6.0';
+import { TEXT_KINDS, esc, goalText, discussion, textBlock } from './core/report.js?v=0.6.0';
 import { openHousehold, importHousehold } from './core/household.js?v=0.6.0';
 import { nativeBackend, nativeExport } from './core/native-store.js?v=0.6.0';
 import { checkedCassette, createCloud, createSyncStore, exchangeCassette, pendingCassette, remoteCassette } from './core/sync.js?v=0.6.0';
@@ -42,7 +44,7 @@ const state = {
   view: 'budget',
   potId: null,
   areaFilter: null,
-  report: { scope: 'all', pageBreak: true, date: today() },
+  report: { mode:'none', short:true, from:'', until:'', settings:{}, scope: 'all', pageBreak: true, date: today() },
 };
 
 function today(now = new Date()) {
@@ -231,6 +233,10 @@ function change(mutate) {
 }
 
 function setDocument({ doc, attachments, fileName = null, handle = null, problems = [], dirty = false, dirtySince = null }) {
+  archiveOpen=false;
+  expandedStatement=null;
+  state.report.settings={};
+  state.report.mode='none';
   const previous = state.doc;
   workingError = null;
   Object.assign(state, {
@@ -538,11 +544,11 @@ const attachmentLinks = (table, entry) =>
     .join('');
 /** Free texts of the whole budget (pot "") or of a pot, as blocks that open their form. */
 function textsSection(potId) {
-  const texts = state.doc.texts.filter((entry) => entry.pot === potId);
+  const texts = state.doc.texts.filter((entry) => entry.pot === potId && !entry.funding);
   return `<section class="block">
-      <div class="block-head"><h2>Grundsätze und Erklärungen</h2><div class="buttons"><button type="button" data-action="add-text" data-pot="${potId}">+ Text</button></div></div>
+      <div class="block-head"><h2>Texte und Dokumente</h2><div class="buttons"><button type="button" data-action="add-text" data-pot="${potId}">+ Text oder Dokument</button></div></div>
       ${texts.length
-        ? texts.map((entry) => textBlock(entry, ` tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-text" data-id="${entry.id}"`)).join('')
+        ? texts.map((entry) => textBlock(entry, ` tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-text" data-id="${entry.id}"`) + attachmentLinks('texts', entry)).join('')
         : `<p class="empty">Keine Texte. Hier haben Grundsätze, Zitate und Erklärungen ${potId ? 'zu diesem Topf' : 'zum Budget'} Platz.</p>`}
     </section>`;
 }
@@ -668,18 +674,73 @@ function budgetView() {
     </section>`;
 }
 
+function statementForm(id,pot) {
+  const item = find('texts',id) ?? {pot,kind:'note',title:'',text:'',source:''};
+  const f = item.funding ?? {};
+  const original=state.doc;
+  const rows = state.doc.journal.filter(r => r.pot === item.pot && (!r.statement || r.statement === id));
+  openForm({
+    title:'Abrechnung', fields:[
+      {name:'title',label:'Vorhaben',type:'text',value:item.title,required:true},
+      {name:'text',label:'Erläuterung',type:'textarea',value:item.text},
+      ...[['target','Zielbetrag (leer für tatsächliche Kosten)'],['saved','Eigene Sparmittel'],['advanced','Vorschuss aus der Reserve'],['returned','Bestätigt zurückgeführt (leer falls ungeklärt)']]
+        .map(([name,label])=>({name,label,type:'amount',value:f[name]??null,nullable:true})),
+      {name:'closed',type:'checkbox',label:'Vorhaben abgeschlossen',value:f.closed},
+      {name:'hidden',type:'checkbox',label:'Aus Übersicht ausblenden, im Journal behalten',value:f.hidden},
+      ...attachmentFields(item),
+      ...rows.map(r=>({name:'row_'+r.id,type:'checkbox',value:!!r.statement,
+        label:formatDate(r.date)+' · '+r.what+' · '+formatAmount(r.in-r.out)}))
+    ],
+    onSubmit:async values=>{
+      const {title,text,target,closed,hidden,returned}=values;
+      const advanced=values.advanced??0, saved=values.saved??0;
+      if (returned>advanced) return 'Rückführung übersteigt Vorschuss.';
+      const attachments=await collectAttachments(item,values);
+      if(state.doc!==original) return 'Daten wurden aktualisiert. Bitte Abrechnung erneut öffnen.';
+      const key=id||newId();
+      change(doc=>{
+        const record={...item,id:key,title,text,attachments,funding:{target,saved,advanced,returned,closed,hidden}};
+        if(id) doc.texts[doc.texts.findIndex(t=>t.id===id)]=record;
+        else doc.texts.push(record);
+        for(const row of doc.journal) {
+          if(row.statement===key) delete row.statement;
+          if(values['row_'+row.id] && row.pot===item.pot && !row.statement) row.statement=key;
+        }
+      });
+    },
+    deleteLabel:'Gruppierung aufheben',
+    onDelete:id?()=>change(doc=>{
+      const former=statement(doc,doc.texts.find(t=>t.id===id));
+      for(const row of doc.journal) if(row.statement===id) delete row.statement;
+      const t=doc.texts.find(t=>t.id===id);
+      t.text += '\n'+fundingLine(former);
+      delete t.funding;
+    }):null,
+  });
+}
+function fundingLine(f) {
+  return (f.closed?'Abgeschlossen':'In Arbeit')+' · Gespart '+formatAmount(f.saved)+
+    ' · Ziel '+formatAmount(f.target??f.cost)+' · Sparlücke '+formatAmount(f.gap)+' · Vorschuss '+formatAmount(f.advanced)+
+    ' · Rückführung offen '+(f.outstanding===null?'ungeklärt':formatAmount(f.outstanding));
+}
+let archiveOpen=false;
+let expandedStatement=null;
 function potsView() {
   const doc = state.doc;
-  const pot = doc.pots.find((candidate) => candidate.id === state.potId) ?? doc.pots[0];
-  const list = `<div class="pot-list">${doc.pots
+  const visible = doc.pots.filter(p=>archiveOpen || !p.archived);
+  const pot = visible.find(p=>p.id===state.potId) ?? visible[0];
+  if(pot) state.potId=pot.id;
+  const list = `<div class="pot-list">${visible
     .map((candidate) => {
       const balance = potBalance(doc, candidate.id);
       return `<button type="button" class="pot" data-action="select-pot" data-id="${candidate.id}" aria-pressed="${candidate.id === pot?.id}">
-        <span>${esc(candidate.name)}</span><span class="${balance < 0 ? 'neg' : 'muted'}">${formatAmount(balance)}</span></button>`;
+        <span>${candidate.archived?"Archiv · ":""}${esc(candidate.name)}</span><span class="${balance < 0 ? 'neg' : 'muted'}">${formatAmount(balance)}</span></button>`;
     })
-    .join('')}<button type="button" data-action="add-pot">+ Topf</button></div>`;
+    .join('')}<button type="button" data-action="add-pot">+ Topf</button><button data-action="archives">${archiveOpen?'Nur aktive':'Archiv anzeigen'}</button></div>`;
   if (!pot) return `${list}<section class="block"><p class="empty">Noch kein Topf. Ein Topf ist Geld für einen Zweck, etwa «Anschaffungen»: mit monatlicher Einzahlung, Journal und Vorausplanung.</p></section>`;
 
+  const groups=doc.texts.filter(t=>t.pot===pot.id && t.funding);
+  const summaries=groups.map(t=>statement(doc,t));
   const areas = areaOverview(doc, pot.id);
   // A filter on an area that no longer exists is dropped.
   const filter = state.areaFilter !== null && areas.some((row) => row.area === state.areaFilter) ? state.areaFilter : null;
@@ -693,10 +754,23 @@ function potsView() {
   const reconciled = lastReconciliation(doc, pot.id);
   const filterNote = filter === null ? '' : `<p class="filter-note">Nur Bereich «${esc(filter || 'ohne Bereich')}». <button type="button" class="link" data-action="filter-area" data-area="${esc(filter)}">Alle zeigen</button></p>`;
 
-  const journalBody = journal
-    .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
+  const seen=new Set();
+  const journalBody = journal.map(row=>{
+      let head='';
+      if(row.statement) {
+        const group=summaries.find(g=>g.id===row.statement);
+        if(!seen.has(group.id)) {
+          seen.add(group.id);
+          const total=journal.filter(r=>r.statement===group.id).reduce((n,r)=>n+r.out-r.in,0);
+          head=`<tr><td colspan="6"><button data-action="expand-group" data-id="${group.id}">${expandedStatement===group.id?'−':'+'} ${esc(group.title)} · ${filter===null?'Netto':'Teilbetrag'} CHF ${formatAmount(total)}</button>
+            <button data-action="statement" data-id="${group.id}">Details</button>
+            ${attachmentLinks('texts',groups.find(t=>t.id===group.id))}</td></tr>`;
+        }
+        if(expandedStatement!==group.id) return head;
+      }
+      return head+`<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-journal" data-id="${row.id}"><td class="nowrap"><span class="wide">${formatDate(row.date)}</span><span class="narrow">${formatDate(row.date).replace(/\d\d(\d\d)$/, '$1')}</span></td><td class="what">${esc(row.what)}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${row.origin ? `<small>Herkunft: ${esc(row.origin)}</small>` : ''}
       ${attachmentLinks('journal', row)}</td>
-      ${inOut(row)}${amount(row.balance)}</tr>`)
+      ${inOut(row)}${amount(row.balance)}</tr>`;})
     .join('');
   const planBody = planRows
     .map((row) => `<tr tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-plan" data-id="${row.id}"><td class="nowrap"><span class="wide">${monthLabel(row.month)}</span><span class="narrow">${row.month.slice(5)}.${row.month.slice(0, 4)}</span></td><td class="what">${esc(row.what)}${row.open ? ' <span class="open">(offen, Annahme)</span>' : ''}${noteLine([row.area, row.note].filter(Boolean).join(' · '))}${datesLine(row)}${attachmentLinks('plan', row)}</td>
@@ -707,9 +781,19 @@ function potsView() {
     .join('');
 
   return `${list}
+    ${pot.archived?'<p class="notice">Archivierter Topf. Zum Weiterführen reaktivieren.</p>':''}
+    <section class="block">
+    <div class="block-head"><h2>Abrechnungen</h2><div class="buttons">
+      <button data-action="statement" data-pot="${pot.id}">+ Abrechnung</button>
+      <button data-action="archive" data-id="${pot.id}">${pot.archived?'Reaktivieren':'Archivieren'}</button></div></div>
+    ${summaries.map((g,i)=>g.hidden && g.entries.length ? (g.outstanding===0?'':`<p>${esc(g.title)} · ${esc(fundingLine(g))}</p>`) : `<details ${g.hidden?'':'open'}><summary>${esc(g.title)} · CHF ${formatAmount(g.cost)}</summary>
+      <p>${esc(groups[i].text)}</p>${attachmentLinks('texts',groups[i])}
+      <button data-action="statement" data-id="${g.id}">Abrechnung bearbeiten</button></details>
+      ${!g.hidden||g.outstanding!==0?`<p>${esc(fundingLine(g))}</p>`:''}`).join('')}
+    </section>
     <section class="block clickable" tabindex="0" aria-haspopup="dialog" title="Details öffnen" data-action="edit-pot" data-id="${pot.id}">
       <div class="block-head"><h2>${esc(pot.name)} <small>${esc(pot.note)}</small></h2>
-        <div class="buttons"><button type="button" data-action="edit-pot" data-id="${pot.id}" title="Name, Einzahlung und Saldoziel ändern, den Topf verschieben oder löschen">Topf ändern oder löschen</button></div></div>
+        <div class="buttons"><button type="button" data-action="edit-pot" data-id="${pot.id}" title="Name, Einzahlung und Saldoziel ändern, den Topf verschieben oder löschen">Topf bearbeiten</button></div></div>
       <div class="leads">
         ${lead('Einzahlung pro Monat', pot.monthlyDeposit)}
         ${pot.goal !== null ? lead('Saldoziel', pot.goal) : ''}
@@ -763,7 +847,8 @@ function potsView() {
 }
 
 function reportView() {
-  const { scope, pageBreak, date } = state.report;
+  state.report.date=today();
+  const { scope, pageBreak } = state.report;
   const options = [
     { value: 'all', label: 'Alles: Budget und alle Töpfe' },
     { value: 'budget', label: 'Nur das Budget' },
@@ -773,18 +858,23 @@ function reportView() {
       <div class="block-head"><h2>Bericht <small>zum Drucken oder als PDF zum Weiterschicken</small></h2></div>
       <div class="report-controls">
         <label class="field"><span>Umfang</span><select id="report-scope">${options.map((option) => `<option value="${esc(option.value)}"${option.value === scope ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select></label>
-        <label class="field"><span>Stand (Stichtag)</span><input type="date" id="report-date" value="${date}"></label>
+        <label class="field"><span>Journal von</span><input type="date" id="report-from" value="${state.report.from}"></label>
+        <label class="field"><span>Bis</span><input type="date" id="report-until" value="${state.report.until}"></label>
+        <label class="field check"><input type="checkbox" id="report-short" ${state.report.short?'checked':''}>Kurzfassung</label>
+        <label class="field"><span>Beilagen</span><select id="report-mode">${[['none','Ohne'],['index','Verzeichnis'],['files','Mit Auswahl']].map(([v,t])=>`<option value="${v}" ${state.report.mode===v?'selected':''}>${t}</option>`).join('')}</select></label>
+        ${state.report.mode==='files'?period(state.doc,scope,state.report.from,state.report.until).files.map(f=>`<label class="field"><span>B${f.number} · ${esc(f.name)}</span><select data-layout="${f.sha256}">${[['auto','Automatisch'],['single','Einzelblatt'],['pair','Gruppieren'],['rotate','90° drehen'],['skip','Weglassen']].map(([v,t])=>`<option value="${v}" ${state.report.settings[f.sha256]===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join(''):''}
         <label class="field check"><input type="checkbox" id="report-break"${pageBreak ? ' checked' : ''}><span>Budget und jeder Topf auf neuer Seite</span></label>
       </div>
       <div class="buttons-row">
+        ${state.report.mode==='files'?'<button data-action="preview">Beilagenvorschau</button>':''}
         <button type="button" class="primary" data-action="print">Drucken / Als PDF sichern</button>
         <button type="button" data-action="csv-budget">Budgetposten als CSV</button>
         ${state.doc.pots.map((pot) => `<button type="button" data-action="csv-journal" data-id="${pot.id}">Journal ${esc(pot.name)} als CSV</button>`).join('')}
       </div>
       <p class="muted"><small>Das PDF entsteht im Druckdialog des Browsers («Als PDF sichern»). Format A4 hoch; Hintergrundgrafiken braucht es nicht.
-        Der Stand steht nur im Bericht, nicht im Haushalt.</small></p>
+        Zeitraum für Buchungen und ganze Planmonate. Belege zu Wünschen und Texten gelten unabhängig vom Zeitraum.</small></p>
     </section>
-    ${reportHtml(state.doc, state.report)}`;
+    ${discussion(state.doc, state.report)}`;
 }
 
 // The page box carries title and date, so it is built here instead of in the stylesheet.
@@ -971,11 +1061,9 @@ function potForm(id) {
     },
     extras: id ? moveExtras((dir) => moveWithin('pots', id, dir)) : [],
     deleteLabel: 'Topf löschen',
-    onDelete: id
+    onDelete: id && !used
       ? async () => {
-          if (used && !(await confirmDialog('Topf löschen', `Der Topf «${entry.name}» hat ${used} Einträge in Journal, Planung, Wunschliste und Texten. Sie werden mitgelöscht.`, 'Alles löschen', { danger: true }))) return;
           change((doc) => {
-            for (const table of ['journal', 'plan', 'wishes', 'texts']) doc[table] = doc[table].filter((item) => item.pot !== id);
             doc.pots = doc.pots.filter((pot) => pot.id !== id);
           });
           state.potId = state.doc.pots[0]?.id ?? null;
@@ -1022,7 +1110,7 @@ async function collectAttachments(entry, { files, ...values }) {
 }
 
 const potField = entry => ({ name: 'pot', label: 'Topf', type: 'select', value: entry.pot,
-  options: state.doc.pots.map(pot => ({ value: pot.id, label: pot.name })) });
+  options: state.doc.pots.filter(p=>!p.archived || p.id===entry.pot).map(pot => ({ value: pot.id, label: pot.name })) });
 async function deleteEntry(table, entry) {
   const booked = table === 'journal';
   const count = entry.attachments?.length ?? 0;
@@ -1047,7 +1135,8 @@ function journalForm(id) {
       ...attachmentFields(entry),
     ],
     onSubmit: async (values) => {
-      // An "Abgleich" without a difference has no amount; it only records that the balance was checked.
+      if(entry.statement && values.pot!==entry.pot) return 'Zuerst aus der Abrechnung lösen.';
+      // An "Abgleich"  without a difference has no amount; it only records that the balance was checked.
       if (!values.in && !values.out && values.area !== RECONCILE_AREA) return 'Bitte einen Betrag unter «Ein» oder «Aus» eingeben.';
       const parsed = parseDates(values.dates);
       if (parsed.error) return parsed.error;
@@ -1138,11 +1227,17 @@ function textForm(id, potId) {
     fields: [
       { name: 'kind', label: 'Art', type: 'select', value: entry.kind, options: Object.entries(TEXT_KINDS).map(([value, label]) => ({ value, label })) },
       { name: 'title', label: 'Überschrift', type: 'text', value: entry.title },
-      { name: 'text', label: 'Text', type: 'textarea', rows: 8, value: entry.text, required: true, hint: 'Absätze trennt eine Leerzeile.' },
+      { name: 'text', label: 'Text', type: 'textarea', rows: 8, value: entry.text, hint: 'Absätze trennt eine Leerzeile.' },
       { name: 'source', label: 'Quelle', type: 'text', value: entry.source, hint: 'Vor allem bei einem Zitat: von wem, woher.' },
+      ...attachmentFields(entry),
     ],
     extras: id ? moveExtras((dir) => moveWithin('texts', id, dir, samePot)) : [],
-    onSubmit: (values) => upsert('texts', id, { pot: entry.pot, ...values }),
+    onSubmit: async values => {
+      const {title,text,kind,source} = values;
+      const attachments = await collectAttachments(entry,values);
+      if (!text && !attachments.length) return 'Text oder Dokument ergänzen.';
+      upsert('texts',id,{pot:entry.pot,title:title || attachments[0]?.name || '',text,kind,source,attachments});
+    },
     onDelete: id ? () => remove('texts', id) : null,
   });
 }
@@ -1722,6 +1817,16 @@ const actions = {
     render();
   },
   'add-pot': () => potForm(null),
+  archives:()=>{archiveOpen=!archiveOpen; render();},
+  statement:({id,pot})=>statementForm(id,pot),
+  'expand-group':({id})=>{expandedStatement=expandedStatement===id?null:id;render();},
+  archive:async ({id})=>{
+    const p=find('pots',id);
+    if(!p.archived && !await confirmDialog('Topf archivieren?',p.name+' · Saldo CHF '+formatAmount(potBalance(state.doc,id))+' · Planungen '+state.doc.plan.filter(r=>r.pot===id).length+'. Alle Daten bleiben erhalten.','Archivieren')) return;
+    archiveOpen=false;
+    state.areaFilter=null;
+    change(doc=>{doc.pots.find(row=>row.id===id).archived=!p.archived;});
+  },
   'edit-pot': ({ id }) => potForm(id),
   'add-journal': () => journalForm(null),
   'edit-journal': ({ id }) => journalForm(id),
@@ -1764,15 +1869,37 @@ const actions = {
     const slug = pot.name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     download(journalCsv(state.doc, id), `journal-${slug || 'topf'}.csv`, 'text/csv;charset=utf-8');
   },
-  print() {
+  async preview() {
+    const {scope,from,until,settings,mode}=state.report;
+    if(from && until && from>until) throw Error('Zeitraum prüfen.');
+    if(mode!=='files') return;
+    const article=document.querySelector('article.report');
+    const cache=state.attachments;
+    const fragment=await annex(period(state.doc,scope,from,until).files,async hash=>{
+      if(!cache.has(hash) && web) cache.set(hash,await verifiedBlob(hash,cloud.get));
+      return cache.get(hash);
+    },settings);
+    if(!article.isConnected) throw Error('Bericht geändert. Bitte erneut öffnen.');
+    article.querySelectorAll('.annex').forEach(node=>node.remove());
+    article.append(fragment);
+  },
+  async print() {
+    await actions.preview();
     updatePageStyle();
-    window.print();
+    if(nativeBridge) await nativeBridge.request('print',{});
+    else window.print();
   },
 };
 
 document.addEventListener('click', (event) => {
   const element = event.target.closest('[data-action]');
   if (!element || element.disabled) return;
+  const {action}=element.dataset;
+  const locked=['add-journal','edit-journal','add-plan','edit-plan','reconcile','suggest-deposits','add-wish','edit-wish','statement','edit-pot'];
+  if(locked.includes(action) && find('pots',state.potId)?.archived) {
+    showMessage('Archiv',['Zum Bearbeiten bitte den Topf reaktivieren.']);
+    return;
+  }
   Promise.resolve(actions[element.dataset.action]?.(element.dataset)).catch((error) => {
     console.error(error);
     showMessage('Fehler', [String(error.message ?? error)]);
@@ -1798,7 +1925,10 @@ document.addEventListener('keydown', (event) => {
 // Controls of the report.
 document.addEventListener('change', (event) => {
   const { id } = event.target;
-  if (id === 'report-scope') state.report.scope = event.target.value;
+  if(event.target.dataset.layout) state.report.settings[event.target.dataset.layout]=event.target.value;
+  else if(['report-from','report-until','report-mode'].includes(id)) state.report[id.slice(7)]=event.target.value;
+  else if(id==='report-short') state.report.short=event.target.checked;
+  else if (id === 'report-scope') state.report.scope = event.target.value;
   else if (id === 'report-break') state.report.pageBreak = event.target.checked;
   else if (id === 'report-date' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) state.report.date = event.target.value;
   else return;

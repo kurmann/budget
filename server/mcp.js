@@ -10,6 +10,8 @@ const schema = (properties = {}) => ({ type:'object', properties, required:Objec
 const string = {type:'string'};
 const positive = {type:'integer',minimum:1};
 const tools = [
+  ['budget.read','get_budget','Gesamtbudget und Einnahmen nach Rhythmus, mit Gruppen und Beträgen in Rappen.',schema()],
+  ['statements.read','list_statements','Abrechnungen, Journalreferenzen, Sparlücken und Rückführungen in Rappen lesen.',schema()],
   ['pots.read','list_pots','Töpfe und gebuchte Salden in Rappen mit Projektrevision lesen.',schema()],
   ['plans.read','list_plans','Geplante Ausgaben mit Projektrevision lesen.',schema()],
   ['plans.create','plan_purchase','Kompatibilität mit plan_expense. Eine offene Ausgabe einplanen. Keine Buchung. Für Wiederholungen dieselbe UUID verwenden.',
@@ -33,7 +35,16 @@ const mutation=(action,name,description,required,optional={},destructive=false)=
     inputSchema,annotations:{readOnlyHint:false,destructiveHint:destructive,idempotentHint:true,openWorldHint:false},
     ...('file' in inputSchema.properties?{_meta:{'openai/fileParams':['file']}}:{})}};
 };
+const money={type:'integer',minimum:0};
+const nullable={...money,type:['integer','null']};
 tools.push(
+  mutation('budgetItem','save_budget_item','Budgetposten anlegen oder mit id ersetzen und gruppieren. Nur nach Bestätigung.',
+    {name:string,group:string,amountMinor:money,rhythm:{type:'string',enum:['week','month','year']},...confirmation},{id:string},true),
+  mutation('archive','set_pot_archived','Topf archivieren oder reaktivieren. Zuvor Saldo und offene Planungen nennen und bestätigen lassen.',
+    {id:string,archived:{type:'boolean'},...confirmation},{},true),
+  mutation('statement','save_statement','Abrechnung anlegen oder mit id aktualisieren. entries ersetzt alle zugehörigen Journal-IDs. Nur nach Bestätigung. returned null bei unklarer Rückführung.',
+    {title:string,pot:string,entries:{type:'array',items:string},target:nullable,saved:money,advanced:money,returned:nullable,
+      closed:{type:'boolean'},hidden:{type:'boolean'},...confirmation},{id:string},true),
   {permission:'expenses.read',definition:{name:'list_expenses',description:'Geplante und gebuchte Ausgaben aller Töpfe mit IDs und Revision lesen. Belegverweise nur mit Belegrecht.',
     inputSchema:schema(),annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}},
   mutation('plan','plan_expense','Ausgabe im Monat JJJJ-MM einplanen, ohne Saldoänderung.',
@@ -80,6 +91,8 @@ export async function mcp(request,{identity,grants,db,storage,project,resource,f
       if (Object.keys(args).some(k=>!Object.hasOwn(tool.definition.inputSchema.properties,k)) || fields.some(k=>!Object.hasOwn(args,k)))
         return reply({error:'invalid_input'},true);
       try {
+        if (params.name==='get_budget') return reply(await app.budget());
+        if (params.name==='list_statements') return reply(await app.statements());
         if (params.name==='list_pots') return reply(await app.pots());
         if (params.name==='list_plans') return reply(await app.plans());
         if (params.name==='list_expenses') return reply(await app.expenses());
