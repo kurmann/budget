@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.7.0] - 2026-12-19
+
+### Hinzugefügt
+
+- Abrechnungen verknüpfen Journalzeilen ohne zusätzliche Buchung. Finanzierung, Abschluss und Sichtbarkeit sind getrennt. Verwendete Töpfe lassen sich archivieren und reaktivieren.
+- Dokumente auch ohne Buchung, lokale Migrationsprobe sowie getrennte Lese- und Schreibrechte für Budget und Abrechnungen in API und MCP.
+
+- A4-Gesprächsberichte mit Zeitraum, Kurzfassung, Notizraum, Belegverzeichnis und lokal gerenderten PDF- und Bildbeilagen. Kleine Scans lassen sich paarweise drucken.
+
+### Geändert
+
+- GitHub Actions bestätigt die Veröffentlichung der beiden Edge Functions für das konfigurierte Projekt mit Supabase CLI 3.7.
+
 ## [0.6.0] - 2026-12-18
 
 ### Hinzugefügt
@@ -154,3 +167,5 @@ Ausgeliefert mit der Anzeige «0.1.1-beta».
 [0.1.2]: https://github.com/kurmann/budget/releases/tag/v0.1.2
 [0.1.1]: https://github.com/kurmann/budget/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kurmann/budget/releases/tag/v0.1.0
+
+[0.7.0]: https://github.com/kurmann/budget/releases/tag/v0.7.0

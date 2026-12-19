@@ -1,15 +1,15 @@
-import { statement, period } from './statements.js?v=0.6.0';
+import { statement, period } from './statements.js?v=0.7.0';
 // The printable report: typewriter setting on A4 sheets, figures like in an old schoolbook.
 // Returns HTML text; no DOM. The date of the report ("Stand") is the only "today" in it and
 // is never written into the cassette.
 
-import { RHYTHM_LABELS, summarize } from './budget.js?v=0.6.0';
-import { formatAmount } from './money.js?v=0.6.0';
-import { datesToText } from './dates.js?v=0.6.0';
+import { RHYTHM_LABELS, summarize } from './budget.js?v=0.7.0';
+import { formatAmount } from './money.js?v=0.7.0';
+import { datesToText } from './dates.js?v=0.7.0';
 import {
   areaOverview, forecastRows, formatDate, goalStatus, journalRows, lastReconciliation, monthLabel, potBalance, yearOverview,
-} from './pots.js?v=0.6.0';
-import { FIGURE_DEFS, balanceSeries, columnChart } from './figures.js?v=0.6.0';
+} from './pots.js?v=0.7.0';
+import { FIGURE_DEFS, balanceSeries, columnChart } from './figures.js?v=0.7.0';
 
 export function esc(text) {
   return String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
