@@ -1,3 +1,6 @@
-status: idle
-
-Web 0.7.1 (2c17cd9) ausgeliefert. Mac separat offen, siehe FW-DATEIDIENST-20261219.
+status: reserved
+attempt_id: fw-20261219-abrechnung-01
+owner: Codex MacBook
+base: 2c17cd9
+previous: web-v0.7.1
+feature: FW-ABRECHNUNG-20261219
