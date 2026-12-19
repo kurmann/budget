@@ -1,19 +1,19 @@
-# Finanzwerkstatt Web und Mac 0.9.0 · 19. Dezember 2026
+# Finanzwerkstatt Web und Mac 0.10.0 · 19. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
 ## Neu in dieser Ausgabe
 
-Belege und Notizen direkt beim passenden Eintrag ergänzen. Unter **Vorhandene Belege** nach Dateinamen oder Herkunft suchen. **Töpfe → Archiv anzeigen** zeigt die importierten Originale ohne Zuordnung. Nach dem Lösen der letzten Verknüpfung erscheint ein importiertes Original erneut dort. **Betrag geschätzt** kennzeichnet eine Buchung oder Planung in der Notiz.
+[Serienbuchungen](README.md#serienbuchungen) für Einzahlungen und Ausgaben. Unter **Töpfe → Journal → + Serie** den ersten Termin und den Rhythmus wählen. Die App kann Fälligkeiten zur Bestätigung vorlegen oder beim Öffnen und während der Nutzung automatisch buchen. Wenn alle Apps geschlossen sind, erfolgt die Buchung beim nächsten Öffnen. Keine Banküberweisung.
 
-[Abrechnungen und Unterabrechnungen](README.md#anleitung-für-töpfe-und-abrechnungen) mit Einzelbericht, gruppierter Auswahl und Kopie als offene Planung. Der Mac 0.7.0 kann neue Zuordnungen an Planungen und Texten noch nicht lesen. Für die neuen optionalen Felder vor der ersten Änderung alle Geräte aktualisieren. Ältere Ausgaben können erweiterte Haushalte ablehnen. Eine Sicherung des bisherigen Stands behalten. Diese Ausgabe führt keine automatische Datenübernahme durch.
+Alle schreibenden Geräte vor der ersten Serie auf 0.10.0 aktualisieren. Bestehende Planungen und Journalbuchungen bleiben erhalten. Die bisherigen Monatsvorschläge lassen sich im Topf einzeln prüfen und übernehmen.
 
-In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte für Budget und Abrechnungen erneut per Passkey bewilligen. Die Adresse bleibt gleich. Das Plugin-Symbol liegt in icons/favicon.png.
+In ChatGPT die Werkzeuge aktualisieren und bei Bedarf die Verbindung mit den neuen Rechten **series.read** und **series.write** erneut freigeben. Die Serveradresse bleibt gleich. Alte Freigaben erhalten keine zusätzlichen Rechte.
 
 ## Wechsel vom Testbau
 
 1. Den letzten Abgleich prüfen und vor dem Wechsel eine vollständige Kassette exportieren. Den Testbau schliessen.
-2. Die signierte Mac-Ausgabe (Build 5, Apple Silicon, macOS 15 oder neuer) aus dem Kurmann-Apphouse installieren. Sie verwendet eine eigene Bundle-ID. Beim ersten Start den bisherigen **Arbeitsordner** wählen und den angezeigten Haushalt prüfen. Keine automatische Verschiebung der Daten.
+2. Die signierte Mac-Ausgabe (Build 6, Apple Silicon, macOS 15 oder neuer) aus dem Kurmann-Apphouse installieren. Sie verwendet eine eigene Bundle-ID. Beim ersten Start den bisherigen **Arbeitsordner** wählen und den angezeigten Haushalt prüfen. Keine automatische Verschiebung der Daten.
 3. Für den Abgleich erneut mit dem persönlichen Passkey anmelden. Vor einer parallelen Bearbeitung im Web die bestätigte Revision prüfen. Bei einem Konflikt die beiden Fassungen vergleichen.
 
 ## Ausgaben
@@ -27,10 +27,10 @@ In ChatGPT bei Bedarf die Werkzeuge aktualisieren und die gewünschten Rechte f�
 
 | Komponente | Version | Vertrag |
 | --- | --- | --- |
-| Mac | 0.9.0 (5) | vollständige lokale Kassette, auch offline |
-| Web | 0.9.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
-| API | 1.3.0 | /api/v1, additive Änderungen |
-| MCP | 0.5.0 | /mcp, plan_purchase bleibt verfügbar |
+| Mac | 0.10.0 (6) | vollständige lokale Kassette, auch offline |
+| Web | 0.10.0 | Übersicht ohne Belegabruf, vollständige Daten beim Schreiben und Export |
+| API | 1.4.0 | /api/v1, additive Änderungen |
+| MCP | 0.6.0 | /mcp, plan_purchase bleibt verfügbar |
 | Dateiabgleich | budget-files/1 | gemeinsamer Revisionsstand, neue optionale Felder erfordern einen aktuellen Client |
 
 Web, API und MCP führen eigene Stände in server/components.json. Die App-Version im Paket und die Importkennungen versionieren den gemeinsamen Client-Build. Alte Verträge erst nach einer Übergangsfrist ablösen. Ein Wechsel der API-Hauptversion erhält einen eigenen Pfad. MCP-Werkzeuge zunächst ergänzen, Berechtigungen niemals still erweitern.

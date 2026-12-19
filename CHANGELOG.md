@@ -5,6 +5,19 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Web und Mac 0.10.0 - 2026-12-19
+
+### Hinzugefügt
+
+- Kalendergenaue Serien für Einzahlungen und Ausgaben. Einzeln bestätigen oder bei aktiver App automatisch buchen. Verpasste Termine werden nachgeholt.
+- Einzeltermine ändern, verschieben oder auslassen. Eine Serie ab einem Termin oder für alle offenen Termine ändern und mit Enddatum abschliessen.
+- API 1.4.0 und MCP 0.6.0 mit separaten Freigaben für Serien.
+
+### Geändert
+
+- Der globale Monatsbetrag entfällt im Topfformular. Alte Monatsvorschläge lassen sich nach Prüfung übernehmen. Bestehende Journalbuchungen bleiben erhalten.
+- Mac-Build 6. Vor dem Speichern einer Serie alle Clients aktualisieren.
+
 ## Web und Mac 0.9.0 - 2026-12-19
 
 ### Hinzugefügt

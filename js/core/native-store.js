@@ -1,4 +1,4 @@
-import { cassetteFiles, materialize } from './file-revision.js?v=0.9.0';
+import { cassetteFiles, materialize } from './file-revision.js?v=0.10.0';
 const encode = bytes => bytes.toBase64 ? bytes.toBase64() : btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
 const decode = text => Uint8Array.from(atob(text), b => b.charCodeAt(0));
 
