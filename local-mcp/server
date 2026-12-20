@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+unset CONTROL_PLANE_API_KEY
+cd "$(dirname "$0")/.."
+exec /opt/homebrew/bin/node local-mcp/server.mjs

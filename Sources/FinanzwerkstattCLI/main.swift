@@ -2,6 +2,28 @@ import Foundation
 import FinanzwerkstattCore
 let arguments = Array(CommandLine.arguments.dropFirst())
 do {
+    #if DEBUG
+    // Internal pipe for the isolated family trial. Never accepts a path from MCP.
+    if arguments == ["demo-read"] || arguments == ["demo-save"] {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Familientest")
+        guard root.resolvingSymlinksInPath().path == root.path,
+              try String(contentsOf: root.appendingPathComponent(".demo"), encoding: .utf8) == "FW-LOKAL-20261220" else {
+            throw StoreError.invalid("Testordner fehlt.")
+        }
+        let store = try WorkingStore(root: root)
+        let result: Any
+        if arguments.first == "demo-read" {
+            result = try store.get("working") ?? [:]
+        } else {
+            guard let record = try JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+                  record["id"] as? String == "working" else { throw StoreError.invalid("Ungültige Eingabe.") }
+            result = try store.put(record)
+        }
+        FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: result))
+        exit(0)
+    }
+    #endif
     if arguments.first == "check", arguments.count == 2 {
         let problems = try WorkingStore.verify(URL(fileURLWithPath: arguments[1]))
         print(String(data: try JSONSerialization.data(withJSONObject: ["ok": problems.isEmpty, "problems": problems]), encoding: .utf8)!)

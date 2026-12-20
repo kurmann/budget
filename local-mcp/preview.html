@@ -1,0 +1,57 @@
+<!doctype html><html lang="de-CH"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;color:#153d36}
+main{padding:20px;background:#f3f7f5;border:1px solid #b9d2c8;border-radius:18px}
+small{font-weight:700;letter-spacing:.09em;color:#176756}h1{font-size:1.22rem;overflow-wrap:anywhere;margin:16px 0 4px}
+strong{display:block;font-size:2rem;font-variant-numeric:tabular-nums}p{line-height:1.45;margin:12px 0}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#116753;color:white;font:600 1rem system-ui}
+button:disabled{opacity:.55}#status{font-size:.9rem;margin-bottom:0}
+</style>
+<main><small>FINANZWERKSTATT · TEST</small><h1>Vorschlag wird geladen …</h1><strong></strong>
+<p id="details"></p><p id="balance"></p><button disabled>Bestätigen</button>
+<p id="status" role="status">Nur Beispieldaten. Noch nichts gespeichert.</p></main>
+<script>
+const el = s=>document.querySelector(s), button=el('button');
+const money = n=>new Intl.NumberFormat('de-CH',{style:'currency',currency:'CHF'}).format(n/100);
+const send = data=>parent.postMessage({jsonrpc:'2.0',...data},'*');
+const statusText = text=>el('#status').textContent=text;
+let ticket, pending=false, done=false;
+function show(meta){
+  if(ticket || !meta?.token || !meta.preview) return;
+  ticket=meta.token;
+  const d=meta.preview, plan=d.action==='plan';
+  el('h1').textContent=d.what;
+  el('strong').textContent=money(d.amountMinor);
+  el('#details').textContent=d.potName+' · '+(plan?'Planung '+d.month:d.date.split('-').reverse().join('.'));
+  el('#balance').textContent=plan?'Saldo bleibt '+money(d.before):'Saldo '+money(d.before)+' → '+money(d.after);
+  button.textContent=plan?'Im Test einplanen':'Im Test buchen';
+  button.disabled=false;
+  statusText('10 Minuten gültig. Für Änderungen im Chat einen neuen Vorschlag anfordern.');
+}
+function finish(result){
+  pending=false;
+  if(result?.isError){statusText(result.content?.[0]?.text||'Bitte Stand prüfen.');return}
+  try{done=JSON.parse(result.content[0].text).saved===true}catch{}
+  if(done){button.textContent='Gespeichert ✓';statusText('In der lokalen Testkassette gespeichert.')}
+  else statusText('Keine Bestätigung erhalten. Bitte Ausgaben prüfen.');
+}
+addEventListener('message',({source,data:m})=>{
+  if(source!==parent || m?.jsonrpc!=='2.0')return;
+  if(m.id===1 && m.result)send({method:'ui/notifications/initialized',params:{}});
+  if(m.method==='ui/notifications/tool-result')show(m.params?._meta);
+  if(m.id===2 && pending)finish(m.result);
+});
+button.onclick=async()=>{
+  if(!ticket || pending || done || button.disabled)return;
+  pending=true;button.disabled=true;statusText('Warte auf Bestätigung …');
+  setTimeout(()=>{if(pending)statusText('Antwort ausstehend. Vor erneutem Buchen zuerst die Ausgaben prüfen.')},20000);
+  if(window.openai?.callTool){
+    try{finish(await window.openai.callTool('demo_confirm',{token:ticket}))}catch{finish()}
+  }else send({id:2,method:'tools/call',params:{name:'demo_confirm',arguments:{token:ticket}}});
+};
+send({id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',appInfo:{name:'Finanztest',version:'0.1.0'},appCapabilities:{}}});
+show(window.openai?.toolResponseMetadata);
+addEventListener('openai:set_globals',e=>show(e.detail?.globals?.toolResponseMetadata));
+new ResizeObserver(()=>send({method:'ui/notifications/size-changed',params:{height:document.body.scrollHeight}})).observe(document.body);
+</script></html>
