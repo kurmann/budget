@@ -1,5 +1,7 @@
 # Budget
 
+**Mac lokal** · [MCP einrichten, buchen und prüfen](docs/mac-mcp.md) · [Änderungsverlauf](CHANGELOG.md)
+
 **Finanzwerkstatt auf Cloudflare Pages** öffnet den gemeinsamen Haushalt nach Anmeldung.
 Sie sichert Änderungen automatisch. [Einrichtung und aktueller Stand](docs/einrichtung.md)
 und [Arbeitsweise](docs/finanzwerkstatt-prototyp.md) beschreiben diese Ausgabe.

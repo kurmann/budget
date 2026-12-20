@@ -1,4 +1,12 @@
-# Finanzwerkstatt Web und Mac 0.10.0 · 19. Dezember 2026
+# Finanzwerkstatt Mac 0.11.0 · Build 7 · 20. Dezember 2026
+
+Die Mac-Ausgabe arbeitet lokal ohne Cloud-Abgleich. Die bestehende Online-Ausgabe wird separat verwaltet. Vor einem Wechsel alle Änderungen und Belege sichern, den letzten Stand prüfen und alte Schreibclients stilllegen. Die Installation startet keinen MCP-Dienst und verbindet kein ChatGPT-Konto.
+
+[Lokalen MCP verwenden](docs/mac-mcp.md) · [Änderungen](CHANGELOG.md)
+
+## Bisherige Ausgabe und bisheriger Cloud-Betrieb
+
+## Finanzwerkstatt Web und Mac 0.10.0 · 19. Dezember 2026
 
 Beta für Mac und Web. Der gemeinsame Haushalt enthält mehrere Töpfe. Die Mac-App speichert Änderungen im lokalen BagIt-Arbeitsordner. Die private Web-Ausgabe öffnet den Haushalt nach der Anmeldung mit einem Passkey.
 
