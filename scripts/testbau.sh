@@ -12,6 +12,7 @@ xcodebuild -project Finanzwerkstatt.xcodeproj -scheme Finanzwerkstatt -configura
 app="$PWD/build/native/Build/Products/Debug/Finanzwerkstatt.app"
 # Static Web assets stay embedded; no local web server or Node runtime is required.
 swift build --product finanzwerkstatt > build/cli-build.log 2>&1
+scripts/mcp-resources.sh "$app/Contents/Resources"
 mkdir -p "$app/Contents/Helpers"
 cp .build/debug/finanzwerkstatt "$app/Contents/Helpers/finanzwerkstatt"
 codesign --force --sign 'Kurmann Local Code Signing' "$app/Contents/Helpers/finanzwerkstatt"

@@ -53,7 +53,7 @@ export function listExpenses(doc,permissions) {
   })));
 }
 
-function apply(doc,input,ref,newId) {
+export function apply(doc,input,ref,newId) {
   const {action,id}=input;
   if(seriesActions.includes(action)) {
     requireThat(!ref && input.currency==='CHF' && doc.currency==='CHF' && input.confirm===true);

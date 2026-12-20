@@ -1954,7 +1954,34 @@ async function retrySync() {
   $('#sync-button').title = syncStatus;
 }
 
+// A confirmed local MCP operation replaces the immutable generation. Leave
+// edits and dialogs alone, even if they were started while reading the bag.
+async function refreshLocalHousehold() {
+  const source = state.doc;
+  const idle = () => source && state.doc === source && state.syncRecord && !state.dirty &&
+    !workingSaving && !workingError && !dialog.open;
+  if (!idle()) return;
+  try {
+    await syncLock(async () => {
+      if (!idle()) return;
+      const latest = await syncStore.read();
+      if (!latest || sameRevision(latest, state.syncRecord)) return;
+      const opened = await checkedCassette(latest.bytes);
+      if (!idle() || opened.doc.id !== source.id) return;
+      const selected = state.potId;
+      showSyncedCassette(latest, opened);
+      if (opened.doc.pots.some(p=>p.id===selected)) {
+        state.potId = selected;
+        render();
+      }
+    });
+  } catch {
+    $('#sync-button').title = 'Lokale Fassung konnte nicht neu geladen werden. Arbeitsordner prüfen.';
+  }
+}
+
 async function backgroundSync() {
+  if (nativeBridge && !cloud) return refreshLocalHousehold();
   await retrySync();
   if (!syncStore || !cloud?.signedIn() || !navigator.onLine || state.dirty || dialog.open) return;
   if (!state.syncRecord) {
