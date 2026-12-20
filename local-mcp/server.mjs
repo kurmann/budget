@@ -4,7 +4,7 @@ import {ListToolsRequestSchema, CallToolRequestSchema, ListResourcesRequestSchem
   ReadResourceRequestSchema, ListResourceTemplatesRequestSchema} from '@modelcontextprotocol/sdk/types.js';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {household} from './household.mjs';
+import {household, PreviewError} from './household.mjs';
 
 process.umask(0o077);
 const demo = household(resolve('build/native/Build/Products/Debug/Finanzwerkstatt.app/Contents/Helpers/finanzwerkstatt'),
@@ -26,7 +26,7 @@ const tools = [
   tool('demo_budget','Familientest. Beispielbudget und Einnahmen pro Woche, Monat und Jahr in Rappen.'),
   tool('demo_expenses','Familientest. Gebuchte und geplante Beispielausgaben in Rappen lesen.'),
   tool('demo_prepare','Testausgabe als Karte vorschlagen. Noch nicht gespeichert. Datum für Buchung ODER Monat für Planung. Bei unklarem Topf nachfragen. Nur die Person kann auf der Karte bestätigen.',schema({
-    pot:{type:'string'},what:{type:'string',maxLength:200},amountMinor:{type:'integer',minimum:1,maximum:100000000},
+    pot:{type:'string',description:'ID aus demo_pots oder eindeutiger Topfname, etwa Ferien'},what:{type:'string',maxLength:200},amountMinor:{type:'integer',description:'CHF in Rappen, z. B. 1234 für CHF 12.34',minimum:1,maximum:100000000},
     date:{type:'string',description:'JJJJ-MM-TT'},month:{type:'string',description:'JJJJ-MM'}
   },['pot','what','amountMinor']),{ui:{resourceUri:uri},'openai/outputTemplate':uri}),
   tool('demo_confirm','Nur per Klick den unveränderten Testvorschlag speichern.',schema({token:{type:'string'}}),
@@ -52,7 +52,7 @@ server.setRequestHandler(CallToolRequestSchema,async({params:{name,arguments:a={
     if(name==='demo_prepare') return {...message(JSON.stringify(data.preview)),_meta:data};
     return message(JSON.stringify(data));
   } catch(error) {
-    const reason = ['Stand geändert.', 'Vorschlag abgelaufen.', 'Speicherfehler'].some(s=>error.message.startsWith(s))
+    const reason = error instanceof PreviewError || ['Stand geändert.', 'Vorschlag abgelaufen.', 'Speicherfehler'].some(s=>error.message.startsWith(s))
       ? error.message : 'Testkassette oder Eingabe ungültig. Keine Bestätigung möglich.';
     return {...message(reason),isError:true};
   }

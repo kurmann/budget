@@ -51,7 +51,12 @@ try {
     }
     const prep=arguments_=>client.callTool({name:'demo_prepare',arguments:arguments_});
     assert.ok((await prep({...args,month:'2027-01'})).isError);
-    const result=await prep(args);
+    const bad=await prep({...args,pot:'Fer'});
+    assert.ok(bad.isError);
+    assert.match(bad.content[0].text,/demo_pots/);
+    assert.match((await prep({...args,date:'31.02.2026'})).content[0].text,/Buchungsdatum/);
+    const result=await prep({...args,pot:' Ferien ',date:'20.12.2026'});
+    assert.deepEqual(result._meta.preview,(await prep(args))._meta.preview);
     assert.ok(result._meta.token && !JSON.stringify(result.content).includes(result._meta.token));
     const {resources}=await client.listResources();
     const {contents}=await client.readResource({uri:resources[0].uri});
@@ -61,7 +66,11 @@ try {
       window:{},addEventListener:(name,fn)=>handlers[name]=fn,ResizeObserver:class{observe(){}},setTimeout(){}};
     runInNewContext(script,ctx);
     const send=data=>handlers.message({source:ctx.parent,data:{jsonrpc:'2.0',...data}});
+    send({method:'ui/notifications/tool-result',params:bad});
+    assert.equal(elements.button.hidden,true);
+    assert.match(elements['#status'].textContent,/demo_pots/);
     send({method:'ui/notifications/tool-result',params:result});
+    assert.equal(elements.button.hidden,false);
     assert.equal(elements.h1.textContent,args.what);
     await elements.button.onclick();
     await elements.button.onclick();

@@ -19,6 +19,7 @@ const statusText = text=>el('#status').textContent=text;
 let ticket, pending=false, done=false;
 function show(meta){
   if(ticket || !meta?.token || !meta.preview) return;
+  button.hidden=false;
   ticket=meta.token;
   const d=meta.preview, plan=d.action==='plan';
   el('h1').textContent=d.what;
@@ -39,7 +40,13 @@ function finish(result){
 addEventListener('message',({source,data:m})=>{
   if(source!==parent || m?.jsonrpc!=='2.0')return;
   if(m.id===1 && m.result)send({method:'ui/notifications/initialized',params:{}});
-  if(m.method==='ui/notifications/tool-result')show(m.params?._meta);
+  if(m.method==='ui/notifications/tool-result'){
+    if(m.params?.isError && !ticket){
+      el('h1').textContent='Vorschlag nicht erstellt';
+      button.hidden=true;
+      statusText(m.params.content?.[0]?.text || 'Bitte Eingaben prüfen.');
+    }else show(m.params?._meta);
+  }
   if(m.id===2 && pending)finish(m.result);
 });
 button.onclick=async()=>{
@@ -51,6 +58,13 @@ button.onclick=async()=>{
   }else send({id:2,method:'tools/call',params:{name:'demo_confirm',arguments:{token:ticket}}});
 };
 send({id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',appInfo:{name:'Finanztest',version:'0.1.0'},appCapabilities:{}}});
+setTimeout(()=>{
+  if(!ticket && !button.hidden){
+    el('h1').textContent='Kein Vorschlag empfangen';
+    button.hidden=true;
+    statusText('Nichts gespeichert. Bitte Topf und Datum prüfen und erneut anfragen.');
+  }
+},12000);
 show(window.openai?.toolResponseMetadata);
 addEventListener('openai:set_globals',e=>show(e.detail?.globals?.toolResponseMetadata));
 new ResizeObserver(()=>send({method:'ui/notifications/size-changed',params:{height:document.body.scrollHeight}})).observe(document.body);

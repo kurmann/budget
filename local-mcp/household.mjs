@@ -13,6 +13,25 @@ const title = 'Familientest · Nur Beispieldaten';
 const id = '01BEISP1ELBUDGET0000000000';
 export const lifetime = 10 * 60_000;
 
+export class PreviewError extends Error {}
+
+function resolvePot(pots, value) {
+  const key = value.trim().normalize('NFC').toLowerCase();
+  const active = pots.filter(p=>!p.archived);
+  const matches = active.filter(p=>[p.id,p.name].some(v=>v.trim().normalize('NFC').toLowerCase()===key));
+  if (matches.length !== 1) throw new PreviewError('Topf unbekannt oder mehrdeutig. Mit demo_pots die genaue ID ermitteln.');
+  return matches[0].id;
+}
+
+function bookingDate(value) {
+  const iso = value.trim().replace(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/,
+    (_,day,month,year)=>[year,month.padStart(2,'0'),day.padStart(2,'0')].join('-'));
+  if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(iso) || !Number.isFinite(Date.parse(iso)) ||
+      new Date(iso).toISOString().slice(0,10)!==iso)
+    throw new PreviewError('Ungültiges Buchungsdatum. Bitte JJJJ-MM-TT verwenden.');
+  return iso;
+}
+
 export function household(helper, cwd, now = Date.now) {
   // One backend per read/modify/write. Its private generation is the compare-and-swap key.
   function backend() {
@@ -55,8 +74,13 @@ export function household(helper, cwd, now = Date.now) {
       case 'demo_expenses':
         return {...base,expenses:listExpenses(doc,[])};
       case 'demo_prepare': {
-        const {pot,what,amountMinor,date,month} = args;
-        const input = {pot,what,amountMinor,currency:'CHF',...(month ? {action:'plan',month} : {action:'record',date})};
+        const {what,amountMinor,month} = args;
+        const pot = resolvePot(doc.pots,args.pot);
+        if (typeof what !== 'string' || !what.trim() || what.length>200)
+          throw new PreviewError('Bitte einen Buchungstext mit 1 bis 200 Zeichen angeben.');
+        if (month!==undefined && !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))
+          throw new PreviewError('Ungültiger Planmonat. Bitte JJJJ-MM verwenden.');
+        const input = {pot,what,amountMinor,currency:'CHF',...(month ? {action:'plan',month} : {action:'record',date:bookingDate(args.date)})};
         const before = balance(pot);
         const entry = apply(doc,input,null,'expense-'+crypto.randomUUID());
         const preview = {...base,...input,what:what.trim(),potName:doc.pots.find(p=>p.id===pot).name,
