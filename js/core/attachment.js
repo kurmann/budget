@@ -1,4 +1,4 @@
-import { openNativeAttachment } from './native-store.js?v=0.10.0';
+import { openNativeAttachment } from './native-store.js?v=0.11.0';
 
 const types = new Map(Object.entries({
   pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',

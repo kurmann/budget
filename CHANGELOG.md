@@ -5,6 +5,16 @@ Alle nennenswerten Änderungen an diesem Projekt stehen in dieser Datei.
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## Mac 0.11.0 (7) - 2026-12-20
+
+### Hinzugefügt
+- Lokaler MCP 1.0.0 im signierten Helfer mit Lesemodus für Budget, Salden und Ausgaben. Keine Node-Installation erforderlich.
+- Optionaler Schreibmodus mit Bestätigungskarte, Planung, Korrekturen, JPEG- und PNG-Belegen, Prüfung auf Doppelungen und Konfliktschutz.
+
+### Geändert
+- Die Mac-Ausgabe arbeitet ohne Cloud-Abgleich und lädt den lokalen Stand bei erneutem Fokus nach, wenn keine Bearbeitung offen ist. Vor dem Umstieg den vollständigen bisherigen Haushalt sichern. Kassettenformat budget/1 unverändert.
+- Gemeinsame Clientquellen 0.11.0. Keine neue Online-Ausgabe in diesem Release.
+
 ## MCP 0.7.0 - 2026-12-19
 
 ### Hinzugefügt

@@ -2,7 +2,7 @@
 id = "finanzwerkstatt"
 name = "Finanzwerkstatt"
 type = "swift"
-description = "Lokale Haushaltskassette mit mehreren Töpfen und privatem Web-Abgleich."
+description = "Lokale Haushaltskassette mit Töpfen, Belegen und optionalem MCP über die CLI."
 
 [swift]
 bundle = "Finanzwerkstatt.app"
